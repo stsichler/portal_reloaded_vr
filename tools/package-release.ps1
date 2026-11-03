@@ -8,6 +8,7 @@ the Portal Reloaded game folder, so players extract it there:
 
   bin\d3d9.dll, bin\openvr_api.dll               build output, thirdparty\openvr
   VR\                                            L4D2VR\config.txt, manifest, capsule, SteamVRActionManifest\
+  VR\licenses\                                   license texts of MinHook and OpenVR (both in d3d9.dll / bin\)
   Uninstall_Portal_Reloaded_VR_Mod.cmd           package-files\
   portal2_dlc3\                                  -PrivateFiles (modded portal gun models + sound cache)
 
@@ -75,6 +76,12 @@ foreach ($f in 'config.txt', 'manifest.vrmanifest', 'portal_reloaded_vr_capsule_
     Copy-Item (Join-Path $root "L4D2VR\$f") (Join-Path $stage 'VR')
 }
 Copy-Item -Recurse (Join-Path $root 'L4D2VR\SteamVRActionManifest') (Join-Path $stage 'VR')
+
+# Their BSD licenses require the license text with binary redistributions
+$licenses = Join-Path $stage 'VR\licenses'
+New-Item -ItemType Directory -Force $licenses | Out-Null
+Copy-Item (Join-Path $root 'thirdparty\minhook\LICENSE.txt') (Join-Path $licenses 'MinHook-LICENSE.txt')
+Copy-Item (Join-Path $root 'thirdparty\openvr\LICENSE') (Join-Path $licenses 'OpenVR-LICENSE.txt')
 
 Copy-Item -Recurse (Join-Path $root 'package-files\*') $stage
 
