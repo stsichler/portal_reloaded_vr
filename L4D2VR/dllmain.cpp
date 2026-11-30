@@ -7,8 +7,6 @@
 #include "hooks.h"
 #include "vr.h"
 #include "sdk.h"
-
-#ifdef L4D2VR_DIAGNOSTICS
 #include <fstream>
 #include <cstdint>
 
@@ -56,12 +54,16 @@ static const char *ModuleOf(const void *address, uintptr_t &offset)
 
 // The engine installs its own unhandled exception filter, so use a vectored handler to see the
 // crash first. Exceptions that the code handles itself get logged too; the last one is the crash.
+// Limited, so that repeated handled ones can't fill the disk of a player.
 static LONG CALLBACK CrashLogger(EXCEPTION_POINTERS *ep)
 {
+    static LONG logged = 0;
     const DWORD code = ep->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
         code != EXCEPTION_PRIV_INSTRUCTION && code != EXCEPTION_INT_DIVIDE_BY_ZERO &&
         code != EXCEPTION_STACK_OVERFLOW && code != EXCEPTION_IN_PAGE_ERROR)
+        return EXCEPTION_CONTINUE_SEARCH;
+    if (InterlockedIncrement(&logged) > 100)
         return EXCEPTION_CONTINUE_SEARCH;
 
     const void *address = ep->ExceptionRecord->ExceptionAddress;
@@ -97,7 +99,6 @@ static LONG CALLBACK CrashLogger(EXCEPTION_POINTERS *ep)
     std::cout << std::dec << std::flush;
     return EXCEPTION_CONTINUE_SEARCH;
 }
-#endif
 
 // The first entries of tier0's ICommandLine. Checked against the vtable in Portal Reloaded's
 // tier0.dll; the order is the one of the Source SDK 2013, with MSVC putting the overloaded
@@ -170,16 +171,17 @@ static bool AddLaunchOptions()
     return true;
 }
 
-DWORD WINAPI InitL4D2VR(HMODULE hModule)
+// Everything written to std::cout goes to l4d2vr_debug.log, in every build: players attach it to
+// a report. It starts over with each game start and is flushed after every write, so it survives a
+// crash. Log events, not frames, to keep it small.
+static void SetupLog()
 {
-// Release if buggy, so we'll be releasing the debug binary
-#ifdef L4D2VR_DIAGNOSTICS
-    // Everything written to std::cout goes to l4d2vr_debug.log, flushed after every write, so it
-    // survives a crash. A console window is only opened if the environment variable
-    // L4D2VR_CONSOLE is set: the window takes the focus from the game, and with Steam Link that
-    // made SteamVR open its dashboard right when the game menu appeared.
     static std::ofstream logFile("l4d2vr_debug.log", std::ios::trunc);
     static TeeBuf teeBuf(nullptr, logFile.rdbuf());
+#ifdef L4D2VR_DIAGNOSTICS
+    // Only if the environment variable L4D2VR_CONSOLE is set: the window takes the focus from the
+    // game, and with Steam Link that made SteamVR open its dashboard right when the game menu
+    // appeared.
     if (GetEnvironmentVariableA("L4D2VR_CONSOLE", nullptr, 0) > 0)
     {
         AllocConsole();
@@ -187,11 +189,16 @@ DWORD WINAPI InitL4D2VR(HMODULE hModule)
         freopen_s(&fp, "CONOUT$", "w", stdout);
         teeBuf.SetFirst(std::cout.rdbuf());
     }
+#endif
     std::cout.rdbuf(&teeBuf);
     std::cout << std::unitbuf;
     AddVectoredExceptionHandler(1, CrashLogger);
-    std::cout << g_LaunchOptionsLog;
-#endif
+}
+
+DWORD WINAPI InitL4D2VR(HMODULE hModule)
+{
+    SetupLog();
+    std::cout << "[Mod] Portal Reloaded VR " L4D2VR_VERSION "\n" << g_LaunchOptionsLog;
 
     g_Game = new Game();
 

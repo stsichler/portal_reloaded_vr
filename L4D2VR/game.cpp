@@ -20,6 +20,14 @@ Game::Game()
     while (!(m_BaseVgui2 = (uintptr_t)GetModuleHandle("vgui2.dll")))
         Sleep(50);
 
+    // Tells the version of the game: the mod depends on fixed positions in these DLLs.
+    for (const uintptr_t base : { m_BaseClient, m_BaseEngine })
+    {
+        const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
+        const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(base + dos->e_lfanew);
+        std::cout << "[Game] " << (base == m_BaseClient ? "client.dll" : "engine.dll") << " built at " << nt->FileHeader.TimeDateStamp << "\n";
+    }
+
     m_ClientEntityList = (IClientEntityList *)GetInterface("client.dll", "VClientEntityList003");
     m_EngineTrace = (IEngineTrace *)GetInterface("engine.dll", "EngineTraceClient004");
     m_EngineClient = (IEngineClient *)GetInterface("engine.dll", "VEngineClient015");

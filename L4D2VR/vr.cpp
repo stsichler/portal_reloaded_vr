@@ -43,6 +43,10 @@ VR::VR(Game *game)
     m_System = vr::OpenVRInternal_ModuleContext().VRSystem();
 
     m_System->GetRecommendedRenderTargetSize(&m_RenderWidth, &m_RenderHeight);
+    char model[vr::k_unMaxPropertyStringSize] = "?";
+    m_System->GetStringTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_ModelNumber_String, model, sizeof(model));
+    std::cout << "[OpenVR] initialized, runtime " << m_System->GetRuntimeVersion() << ", headset " << model
+              << ", render target " << m_RenderWidth << "x" << m_RenderHeight << "\n";
     m_AntiAliasing = 0;
 
     float l_left = 0.0f, l_right = 0.0f, l_top = 0.0f, l_bottom = 0.0f;

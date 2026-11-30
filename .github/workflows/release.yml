@@ -54,7 +54,7 @@ jobs:
       # The post-build event copies d3d9.dll into the local Steam game directory,
       # which does not exist on the runner.
       - name: Build
-        run: msbuild l4d2vr.sln /m /p:Configuration=Release /p:Platform=x86 /p:PostBuildEventUseInBuild=false
+        run: msbuild l4d2vr.sln /m /p:Configuration=Release /p:Platform=x86 /p:PostBuildEventUseInBuild=false "/p:L4D2VRVersion=${{ github.ref_name }}"
 
       - name: Package
         shell: pwsh

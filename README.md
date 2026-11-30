@@ -46,6 +46,8 @@ If the game is crashing, try:
 * Disabling all add-ons then verifying integrity of game files
 * Re-installing the game
 
+To report a problem, [open an issue](https://github.com/stsichler/portal_reloaded_vr/issues) right after the game ended and attach `l4d2vr_debug.log` from the game folder. It starts over with each game start.
+
 ## Build instructions
 1. Clone Repository
 2. Run ```git submodule update --init --recursive```
