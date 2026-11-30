@@ -429,8 +429,17 @@ void VR::GetPoses()
     if (m_LeftHanded)
         std::swap(leftControllerIndex, rightControllerIndex);
 
-    vr::TrackedDevicePose_t leftControllerPose = m_Poses[leftControllerIndex];
-    vr::TrackedDevicePose_t rightControllerPose = m_Poses[rightControllerIndex];
+    // A hand without an assigned controller (not switched on yet, lost) has the index
+    // k_unTrackedDeviceIndexInvalid; its pose stays invalid and GetPoseData keeps the last one.
+    auto poseOf = [this](vr::TrackedDeviceIndex_t index)
+    {
+        vr::TrackedDevicePose_t pose = {};
+        if (index < vr::k_unMaxTrackedDeviceCount)
+            pose = m_Poses[index];
+        return pose;
+    };
+    vr::TrackedDevicePose_t leftControllerPose = poseOf(leftControllerIndex);
+    vr::TrackedDevicePose_t rightControllerPose = poseOf(rightControllerIndex);
 
     GetPoseData(hmdPose, m_HmdPose);
     GetPoseData(leftControllerPose, m_LeftControllerPose);
