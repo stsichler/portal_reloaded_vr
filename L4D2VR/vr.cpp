@@ -931,6 +931,23 @@ Vector VR::GetRecommendedViewmodelAbsPos(Vector eyePosition)
     return viewmodelPos;
 }
 
+// Where the aim trace and the shot start: on the line through the gun's muzzle along the
+// controller, level with the controller (the muzzle itself may already be in a wall). From the
+// controller, the laser ran from the muzzle at a slant to a point about 1.4 units off its barrel.
+Vector VR::GetAimStart(Vector eyePosition)
+{
+    // Attachment "muzzle" of v_portalgun.mdl in portal2_dlc3 (Gistix' VR model), idle and firing,
+    // model coordinates (x forward, y left, z up); its barrel runs along x there (within 0.1 deg).
+    // Measured with dev-notes/portal_reloaded_vr/tools/gun_axis.py.
+    const Vector muzzleInModel = { 25.19f, -0.14f, 2.24f };
+
+    const Vector controller = GetRightControllerAbsPos(eyePosition);
+    const Vector muzzle = GetRecommendedViewmodelAbsPos(eyePosition) + m_ViewmodelForward * muzzleInModel.x -
+                          m_ViewmodelRight * muzzleInModel.y + m_ViewmodelUp * muzzleInModel.z;
+    const Vector toMuzzle = muzzle - controller;
+    return muzzle - m_RightControllerForward * DotProduct(toMuzzle, m_RightControllerForward);
+}
+
 QAngle VR::GetRecommendedViewmodelAbsAngle()
 {
     QAngle result{};
@@ -1166,7 +1183,7 @@ Vector VR::GetViewOriginRight(Vector setupOrigin)
 }
 
 Vector VR::Trace(uint32_t* localPlayer) {
-    Vector vecStart = GetRightControllerAbsPos();
+    Vector vecStart = GetAimStart();
     Vector vecEnd = vecStart + m_RightControllerForward * MAX_TRACE_LENGTH;
 
     CGameTrace trace;

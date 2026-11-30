@@ -225,6 +225,7 @@ public:
 	QAngle& GetRightControllerAbsAngleConst();
 	Vector GetRightControllerAbsPos(Vector eyePosition = {0, 0, 0});
 	Vector GetRecommendedViewmodelAbsPos(Vector eyePosition);
+	Vector GetAimStart(Vector eyePosition = {0, 0, 0});
 	QAngle GetRecommendedViewmodelAbsAngle();
 	void UpdateHMDAngles();
 	void UpdateTracking();
