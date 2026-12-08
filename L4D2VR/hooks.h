@@ -299,6 +299,7 @@ public:
 	static inline tPrecacheParticleSystem PrecacheParticleSystem;
 
 	static inline tUTIL_Portal_FirstAlongRay UTIL_Portal_FirstAlongRay;
+	static inline tUTIL_Portal_FirstAlongRay UTIL_Portal_FirstAlongRay_Client;
 	static inline tUTIL_IntersectRayWithPortal UTIL_IntersectRayWithPortal;
 	static inline tUTIL_Portal_AngleTransform UTIL_Portal_AngleTransform;
 	static inline tEntindex EntityIndex;

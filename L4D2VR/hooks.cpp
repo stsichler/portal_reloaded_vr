@@ -5,6 +5,7 @@
 #include "sdk_server.h"
 #include "vr.h"
 #include "offsets.h"
+#include "portal_view.h"
 #include <iostream>
 
 Hooks::Hooks(Game *game)
@@ -143,6 +144,7 @@ int Hooks::initSourceHooks()
 	hkPlayerPortalled.createHook(PlayerPortalledAddr, &dPlayerPortalled);
 
 	UTIL_Portal_FirstAlongRay = (tUTIL_Portal_FirstAlongRay)m_Game->m_Offsets->UTIL_Portal_FirstAlongRay.address;
+	UTIL_Portal_FirstAlongRay_Client = (tUTIL_Portal_FirstAlongRay)m_Game->m_Offsets->UTIL_Portal_FirstAlongRay_Client.address;
 	UTIL_IntersectRayWithPortal = (tUTIL_IntersectRayWithPortal)m_Game->m_Offsets->UTIL_IntersectRayWithPortal.address;
 	UTIL_Portal_AngleTransform = (tUTIL_Portal_AngleTransform)m_Game->m_Offsets->UTIL_Portal_AngleTransform.address;
 
@@ -237,8 +239,11 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		Vector vec = position - m_VR->m_SetupOrigin;
 		float distance = sqrt(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
 
-		// Rudimentary portalling detection
-		if (distance > m_VR->m_PortallingDetectionDistanceThreshold) {
+		// Portalling detection: the view has jumped through the portal of the passage (the
+		// former distance threshold missed short jumps between portals side by side: the view
+		// then stayed turned the wrong way).
+		int frames = 0;
+		if (PortalView::ViewJumped(position, m_VR->m_SetupOrigin, m_VR->m_PortallingDetectionDistanceThreshold, frames)) {
 			m_VR->m_RotationOffset.y += m_VR->m_PortalRotationOffset.y;
 
 			// If enabled, the camera pitch/roll follows the direction of the portal -- might be disorienting
@@ -248,7 +253,13 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 				m_VR->m_RotationOffset.z += m_VR->m_PortalRotationOffset.z;
 			}
 
-			m_VR->UpdateHMDAngles();
+			// At once for all of this frame: the eye positions (head position relative to the
+			// center, rotated by m_RotationOffset) and the gun were placed with the former rotation,
+			// for one frame off by up to twice the head's distance from the center.
+			m_VR->UpdateTracking();
+			PortalView::PlaceViewModelsAgain(m_VR);
+			std::cout << "[Portal] view jumped " << distance << " units after " << frames << " frame(s), turned by "
+				<< m_VR->m_PortalRotationOffset.y << " deg\n";
 
 			m_VR->m_ApplyPortalRotationOffset = false;
 		}
@@ -278,36 +289,26 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	CViewSetup leftEyeView = setup;
 	CViewSetup rightEyeView = setup;
 
-	int playerIndex = m_Game->m_EngineClient->GetLocalPlayer();
-	C_BasePlayer* localPlayer = (C_BasePlayer*)m_Game->GetClientEntity(playerIndex);
+	// An eye through a portal looks from its other side (PortalView::Eye, while it exists).
+	auto renderEye = [&](CViewSetup &eyeView, ITexture *target, Vector origin, const char *name)
+	{
+		QAngle angles(setup.angles.x, setup.angles.y, setup.angles.z);
+		PortalView::Eye eye(m_Game, position, origin, angles, name);
+		eyeView.origin = origin;
+		eyeView.angles = Vector(angles.x, angles.y, angles.z);
 
-	// Left eye CViewSetup
-	QAngle tempAngle = QAngle(setup.angles.x, setup.angles.y, setup.angles.z);
-	leftEyeView.origin = m_VR->TraceEye((uint32_t*)localPlayer, position, m_VR->GetViewOriginLeft(position), tempAngle);
-	leftEyeView.angles.y = tempAngle.y;
-
-	//std::cout << "dRenderView - Left Start\n";
-	IMatRenderContext* rndrContext = matSystem->GetRenderContext();
-	rndrContext->SetRenderTarget(m_VR->m_LeftEyeTexture);
-	rndrContext->Release();
-	hkRenderView.fOriginal(ecx, leftEyeView, hudViewSetup, nClearFlags, whatToDraw);
-	
-	// Right eye CViewSetup
-	tempAngle = QAngle(setup.angles.x, setup.angles.y, setup.angles.z);
-	rightEyeView.origin = m_VR->TraceEye((uint32_t*)localPlayer, position, m_VR->GetViewOriginRight(position), tempAngle);
-	rightEyeView.angles.y = tempAngle.y;
-
-	//std::cout << "dRenderView - Right Start\n";
-	rndrContext = matSystem->GetRenderContext();
-	rndrContext->SetRenderTarget(m_VR->m_RightEyeTexture);
-	rndrContext->Release();
-	hkRenderView.fOriginal(ecx, rightEyeView, hudViewSetup, nClearFlags, whatToDraw);
+		IMatRenderContext* rndrContext = matSystem->GetRenderContext();
+		rndrContext->SetRenderTarget(target);
+		rndrContext->Release();
+		hkRenderView.fOriginal(ecx, eyeView, hudViewSetup, nClearFlags, whatToDraw);
+	};
+	renderEye(leftEyeView, m_VR->m_LeftEyeTexture, m_VR->GetViewOriginLeft(position), "left");
+	renderEye(rightEyeView, m_VR->m_RightEyeTexture, m_VR->GetViewOriginRight(position), "right");
+	PortalView::EndFrame();
 
 	m_PushedHud = false;
 
-
-
-	rndrContext = matSystem->GetRenderContext();
+	IMatRenderContext* rndrContext = matSystem->GetRenderContext();
 	rndrContext->SetRenderTarget(NULL);
 	rndrContext->Release();
 
@@ -424,6 +425,7 @@ void __fastcall Hooks::dCalcViewModelView(void *ecx, void *edx, const Vector &ey
 	{
 		vecNewOrigin = m_VR->GetRecommendedViewmodelAbsPos(eyePosition);
 		vecNewAngles = m_VR->GetRecommendedViewmodelAbsAngle();
+		PortalView::SeeViewModel(ecx, eyePosition, vecNewOrigin, vecNewAngles);
 	}
 
 
@@ -702,8 +704,22 @@ void __fastcall Hooks::dPlayerPortalled(void* ecx, void* edx, void* a2, __int64 
 	m_Game->m_EngineClient->GetViewAngles(angAbsRotationAfter);
 
 	if (angAbsRotationBefore != angAbsRotationAfter) {
+		// A second passage before the view jumped for the first (quickly back and forth): turn for
+		// the first now, or that turn is lost and the view stays turned the wrong way.
+		if (m_VR->m_ApplyPortalRotationOffset) {
+			m_VR->m_RotationOffset.y += m_VR->m_PortalRotationOffset.y;
+			if (m_VR->m_ApplyPitchAndRollPortalRotationOffset) {
+				m_VR->m_RotationOffset.x += m_VR->m_PortalRotationOffset.x;
+				m_VR->m_RotationOffset.z += m_VR->m_PortalRotationOffset.z;
+			}
+			std::cout << "[Portal] next passage before the view jumped, turned by " << m_VR->m_PortalRotationOffset.y << " deg now\n";
+		}
 		m_VR->m_PortalRotationOffset = angAbsRotationAfter - angAbsRotationBefore;
 		m_VR->m_ApplyPortalRotationOffset = true;
+		// a2 is the portal entered (C_Portal_Base2D): the function reads its linked portal and matrix.
+		PortalView::SeePassage(a2);
+		std::cout << "[Portal] player portalled" << (a2 ? "" : " (no portal)") << ", view to turn by "
+			<< m_VR->m_PortalRotationOffset.y << " deg at the jump\n";
 	}
 
 	return;
