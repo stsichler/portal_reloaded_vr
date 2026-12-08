@@ -202,13 +202,19 @@ namespace
 
 namespace
 {
+    // L4D2VR_TRACE_PORTAL: 1 around passages, 2 every frame.
+    int TraceLevel()
+    {
+        static const int level = [] {
+            const char *env = getenv("L4D2VR_TRACE_PORTAL");
+            return env ? atoi(env) : 0;
+        }();
+        return level;
+    }
+
     bool TraceEnabled()
     {
-        static const bool enabled = [] {
-            const char *env = getenv("L4D2VR_TRACE_PORTAL");
-            return env && strcmp(env, "1") == 0;
-        }();
-        return enabled;
+        return TraceLevel() > 0;
     }
 
     std::string g_TraceRing[8];
@@ -243,7 +249,9 @@ void PortalView::TraceFrame(const Vector &gameEye, const QAngle &viewAngles, con
              rightAngles.y, rightAngles.z, gun.origin.x, gun.origin.y, gun.origin.z, gun.angles.x,
              gun.angles.y, gun.angles.z);
     g_TraceRing[g_TraceCount++ % std::size(g_TraceRing)] = line;
-    if (g_TraceRemaining > 0)
+    if (TraceLevel() >= 2)
+        std::cout << line;
+    else if (g_TraceRemaining > 0)
     {
         --g_TraceRemaining;
         std::cout << line;

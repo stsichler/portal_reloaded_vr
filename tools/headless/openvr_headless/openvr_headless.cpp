@@ -76,6 +76,32 @@ namespace
     };
     uint64_t g_Frame = 0;
     float g_FrameRate = 90.0f;
+
+    // A pose moving evenly from one to another over some frames ("glide").
+    struct Glide
+    {
+        bool active = false;
+        Pose from{}, to{};
+        uint64_t start = 0, frames = 1;
+    } g_Glides[3];
+
+    // Called with g_Mutex held, once per frame.
+    void AdvanceGlides()
+    {
+        for (uint32_t d = 0; d < 3; ++d)
+        {
+            Glide &glide = g_Glides[d];
+            if (!glide.active)
+                continue;
+            const float t = (std::min)(1.0f, float(g_Frame - glide.start) / float(glide.frames));
+            for (int i = 0; i < 3; ++i)
+            {
+                g_Poses[d].position[i] = glide.from.position[i] + t * (glide.to.position[i] - glide.from.position[i]);
+                g_Poses[d].angles[i] = glide.from.angles[i] + t * (glide.to.angles[i] - glide.from.angles[i]);
+            }
+            glide.active = t < 1.0f;
+        }
+    }
     uint32_t g_RenderWidth = 1832, g_RenderHeight = 1920;
     ETrackingUniverseOrigin g_TrackingSpace = TrackingUniverseStanding;
 
@@ -532,6 +558,10 @@ namespace
             next = std::max(next + period, clock::now() - period);
             std::this_thread::sleep_until(next);
 
+            {
+                std::lock_guard<std::mutex> lock(g_Mutex);
+                AdvanceGlides();
+            }
             if (render)
                 FillPoses(render, renderCount);
             if (game)
@@ -793,6 +823,21 @@ namespace
                 return "err " + cmd + " x y z [pitch yaw roll]";
             in >> pose.angles[0] >> pose.angles[1] >> pose.angles[2];
             g_Poses[device] = pose;
+            g_Glides[device].active = false;
+            return "ok";
+        }
+        if (cmd == "glide")
+        {
+            std::string which;
+            in >> which;
+            which = Lower(which);
+            const uint32_t device = which == "hmd" ? 0 : which == "left" ? kLeftHand : which == "right" ? kRightHand : kDevices;
+            Pose pose{};
+            uint64_t frames = 0;
+            if (device == kDevices || !(in >> pose.position[0] >> pose.position[1] >> pose.position[2] >> pose.angles[0] >> pose.angles[1]
+                                        >> pose.angles[2] >> frames) || frames == 0)
+                return "err glide hmd|left|right x y z pitch yaw roll frames";
+            g_Glides[device] = { true, g_Poses[device], pose, g_Frame, frames };
             return "ok";
         }
         if (cmd == "button")
@@ -880,7 +925,7 @@ namespace
                 reply += " " + action.first;
             return reply;
         }
-        return "err unknown command: hmd hand button press axis wait fps screenshot status actions";
+        return "err unknown command: hmd hand glide button press axis wait fps screenshot status actions";
     }
 
     void Serve(SOCKET client)

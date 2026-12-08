@@ -32,6 +32,7 @@ tools/headless/run.sh stop
 |---|---|
 | `hmd x y z [pitch yaw roll]` | headset pose: meters, degrees; +Y up, −Z forward, yaw left, pitch up |
 | `hand left\|right x y z [pitch yaw roll]` | controller pose |
+| `glide hmd\|left\|right x y z pitch yaw roll N` | move evenly to that pose over N frames (like a real head) |
 | `button NAME 0\|1`, `press NAME [frames]` | digital action, e.g. `Jump`, `PrimaryAttack` (last part of the path is enough) |
 | `axis NAME x [y]` | analog action, e.g. `axis Walk 0 1` |
 | `wait N` | wait for N frames |

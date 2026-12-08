@@ -17,9 +17,12 @@ BIN=$MSVC/bin/x86
 export VCInstallDir_170="${MSVCBASE}\\" VCToolsInstallDir_170="${MSVCDIR}\\"
 
 cd "$ROOT"
-# No /m: MSBuild's worker nodes end the build silently under Wine.
+# No /m: MSBuild's worker nodes end the build silently under Wine. Output into a file, not a pipe:
+# mspdbsrv.exe, started by the compiler, keeps a pipe open for 10 minutes after the build.
+mkdir -p "$CONFIG"
 "$BIN/msbuild" l4d2vr.sln /nologo /v:minimal /p:Configuration="$CONFIG" /p:Platform=x86 \
-    /p:PostBuildEventUseInBuild=false | grep -E ' error |error MSB|-> ' || true
+    /p:PostBuildEventUseInBuild=false >"$CONFIG/msbuild.log" 2>&1 || true
+grep -E ' error |error MSB|-> ' "$CONFIG/msbuild.log" || true
 test -f "$CONFIG/d3d9.dll" -a "$CONFIG/d3d9.dll" -nt L4D2VR/vr.cpp || { echo "d3d9.dll not built"; exit 1; }
 
 OUT=$CONFIG/headless
