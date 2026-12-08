@@ -1954,6 +1954,12 @@ public:
 	virtual void ShouldModalSubTreeReceiveMessages(void);
 	virtual void GetMouseCapture(void);
 	virtual void GetMouseFocus(void);
+	// Missing before (Reloaded's vgui2.dll, CInputSystem vtable rva 0x3e84c): [64] sets a bool at
+	// context+0xb01, [65] reads it. Without them, InternalMouseWheeled ([73], rva 0x4150, starts
+	// 55 8B EC 8B 81 E8 0C 00 00 53 32 DB 57, strings "MouseWheeled"/"delta") hit
+	// InternalMouseDoublePressed, so the laser's scrolling didn't scroll.
+	virtual void SetModalSubTreeShowMouse(bool);
+	virtual void ShouldModalSubTreeShowMouse(void);
 	virtual void RunFrame(void);
 	virtual void UpdateMouseFocus(int, int);
 	virtual void PanelDeleted(void);

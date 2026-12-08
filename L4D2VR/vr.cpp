@@ -568,7 +568,7 @@ void VR::ProcessMenuInput()
         vr::VREvent_t vrEvent;
         while (vr::VROverlay()->PollNextOverlayEvent(currentOverlay, &vrEvent, sizeof(vrEvent)))
         {
-            INPUT input;
+            INPUT input{};
             switch (vrEvent.eventType)
             {
             case vr::VREvent_MouseMove:
