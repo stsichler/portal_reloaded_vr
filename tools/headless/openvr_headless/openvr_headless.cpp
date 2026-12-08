@@ -120,6 +120,13 @@ namespace
         bool visible = false;
         Texture_t texture{};
         bool hasTexture = false;
+        // Set with SetOverlayRaw: drawn into the eyes of a screenshot (CompositeRawOverlays).
+        std::vector<uint8_t> raw; // RGBA
+        uint32_t rawWidth = 0, rawHeight = 0;
+        bool hasTransform = false;
+        HmdMatrix34_t transform{};
+        float widthInMeters = 1.0f;
+        float alpha = 1.0f;
     };
     std::map<VROverlayHandle_t, Overlay> g_Overlays;
 
@@ -440,8 +447,64 @@ namespace
         return error;
     }
 
-    // Saves a texture for the pending screenshot (g_Mutex held).
-    void SaveTexture(const Texture_t *texture, const std::string &part)
+    // About a Quest 2: tangents of the half angles, outer side wider. Eye distance 64 mm.
+    void ProjectionRaw(EVREye eye, float &left, float &right, float &top, float &bottom)
+    {
+        left = eye == Eye_Left ? -1.30f : -1.10f;
+        right = eye == Eye_Left ? 1.10f : 1.30f;
+        top = -1.35f;
+        bottom = 1.25f;
+    }
+    constexpr float kHalfIpd = 0.032f;
+
+    // Draws the visible overlays set with SetOverlayRaw (e.g. an aim dot) into an eye image, as the
+    // compositor would show them. Assumes the eye image is a symmetric frustum covering the whole
+    // field of view (as the mod renders it; the bounds of Submit only crop it). Each overlay is
+    // drawn as a square facing the eye, at its center (g_Mutex held).
+    void CompositeRawOverlays(EVREye eye, std::vector<uint8_t> &rgb, uint32_t width, uint32_t height)
+    {
+        float l, r, t, b;
+        ProjectionRaw(Eye_Left, l, r, t, b);
+        const float tanHalfX = (std::max)((std::max)(-l, r), (std::max)(r, -l)); // both eyes mirrored
+        const float tanHalfY = (std::max)(-t, b);
+        const HmdMatrix34_t head = PoseMatrix(g_Poses[0]);
+        const float side = eye == Eye_Left ? -kHalfIpd : kHalfIpd;
+        const float eyePos[3] = { head.m[0][3] + head.m[0][0] * side, head.m[1][3] + head.m[1][0] * side, head.m[2][3] + head.m[2][0] * side };
+        for (const auto &entry : g_Overlays)
+        {
+            const Overlay &overlay = entry.second;
+            if (!overlay.visible || overlay.raw.empty() || !overlay.hasTransform)
+                continue;
+            float d[3], p[3];
+            for (int i = 0; i < 3; ++i)
+                d[i] = overlay.transform.m[i][3] - eyePos[i];
+            for (int i = 0; i < 3; ++i) // into the eye's axes: transpose of the head rotation
+                p[i] = head.m[0][i] * d[0] + head.m[1][i] * d[1] + head.m[2][i] * d[2];
+            if (-p[2] <= 0.001f)
+                continue;
+            const float tanX = p[0] / -p[2], tanDown = -p[1] / -p[2];
+            const float cx = (0.5f + 0.5f * tanX / tanHalfX) * width, cy = (0.5f + 0.5f * tanDown / tanHalfY) * height;
+            const float distance = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            const float size = (std::max)(1.0f, overlay.widthInMeters / distance * width / (2 * tanHalfX));
+            for (int y = (int)floorf(cy - size / 2); y < (int)ceilf(cy + size / 2); ++y)
+                for (int x = (int)floorf(cx - size / 2); x < (int)ceilf(cx + size / 2); ++x)
+                {
+                    if (x < 0 || y < 0 || x >= (int)width || y >= (int)height)
+                        continue;
+                    const uint32_t sx = (std::min)(overlay.rawWidth - 1, (uint32_t)((x - (cx - size / 2)) / size * overlay.rawWidth));
+                    const uint32_t sy = (std::min)(overlay.rawHeight - 1, (uint32_t)((y - (cy - size / 2)) / size * overlay.rawHeight));
+                    const uint8_t *src = &overlay.raw[(sy * overlay.rawWidth + sx) * 4];
+                    const float a = src[3] / 255.0f * overlay.alpha;
+                    uint8_t *dst = &rgb[((size_t)y * width + x) * 3];
+                    for (int c = 0; c < 3; ++c)
+                        dst[c] = (uint8_t)(dst[c] * (1 - a) + src[c] * a);
+                }
+            Log("[shot] overlay %s in the %s eye at %.1f, %.1f (%.1f px)", overlay.key.c_str(), eye == Eye_Left ? "left" : "right", cx, cy, size);
+        }
+    }
+
+    // Saves a texture for the pending screenshot (g_Mutex held); an eye gets the raw overlays.
+    void SaveTexture(const Texture_t *texture, const std::string &part, int eye = -1)
     {
         const std::string file = "headless\\" + g_Shot.name + "_" + part + ".png";
         if (!texture || texture->eType != TextureType_Vulkan || !texture->handle)
@@ -452,6 +515,8 @@ namespace
         std::vector<uint8_t> rgb;
         uint32_t width = 0, height = 0;
         const std::string error = ReadVulkanTexture(*(const VRVulkanTextureData_t *)texture->handle, rgb, width, height, g_Shot.scale);
+        if (error.empty() && eye >= 0)
+            CompositeRawOverlays((EVREye)eye, rgb, width, height);
         if (!error.empty())
             g_Shot.errors.push_back(part + ": " + error);
         else if (!WritePng(file, rgb, width, height))
@@ -472,13 +537,9 @@ namespace
             *height = g_RenderHeight;
         }
 
-        // About a Quest 2: tangents of the half angles, outer side wider.
         void GetProjectionRaw(EVREye eye, float *left, float *right, float *top, float *bottom) override
         {
-            *left = eye == Eye_Left ? -1.30f : -1.10f;
-            *right = eye == Eye_Left ? 1.10f : 1.30f;
-            *top = -1.35f;
-            *bottom = 1.25f;
+            ProjectionRaw(eye, *left, *right, *top, *bottom);
         }
 
         HmdMatrix44_t GetProjectionMatrix(EVREye eye, float zNear, float zFar) override
@@ -500,7 +561,7 @@ namespace
         {
             HmdMatrix34_t m{};
             m.m[0][0] = m.m[1][1] = m.m[2][2] = 1;
-            m.m[0][3] = eye == Eye_Left ? -0.032f : 0.032f;
+            m.m[0][3] = eye == Eye_Left ? -kHalfIpd : kHalfIpd;
             return m;
         }
 
@@ -592,7 +653,7 @@ namespace
                     for (auto &overlay : g_Overlays)
                         if (overlay.second.visible && overlay.second.hasTexture)
                             SaveTexture(&overlay.second.texture, "overlay");
-                SaveTexture(texture, eye == Eye_Left ? "left" : "right");
+                SaveTexture(texture, eye == Eye_Left ? "left" : "right", eye);
                 g_Shot.eyeDone[eye] = true;
                 if (g_Shot.eyeDone[0] && g_Shot.eyeDone[1])
                 {
@@ -741,6 +802,58 @@ namespace
         bool PollNextOverlayEvent(VROverlayHandle_t, VREvent_t *, uint32_t) override { return false; }
         bool ComputeOverlayIntersection(VROverlayHandle_t, const VROverlayIntersectionParams_t *, VROverlayIntersectionResults_t *) override { return false; }
 
+        // Kept for overlays drawn into screenshots (CompositeRawOverlays).
+        EVROverlayError SetOverlayRaw(VROverlayHandle_t handle, void *buffer, uint32_t width, uint32_t height, uint32_t bytesPerPixel) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            if (bytesPerPixel != 4 || !buffer || !width || !height)
+                return VROverlayError_InvalidParameter;
+            const uint8_t *pixels = static_cast<const uint8_t *>(buffer);
+            it->second.raw.assign(pixels, pixels + (size_t)width * height * 4);
+            it->second.rawWidth = width;
+            it->second.rawHeight = height;
+            return VROverlayError_None;
+        }
+
+        EVROverlayError SetOverlayTransformAbsolute(VROverlayHandle_t handle, ETrackingUniverseOrigin, const HmdMatrix34_t *transform) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            it->second.transform = *transform;
+            it->second.hasTransform = true;
+            return VROverlayError_None;
+        }
+
+        EVROverlayError SetOverlayWidthInMeters(VROverlayHandle_t handle, float width) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            it->second.widthInMeters = width;
+            return VROverlayError_None;
+        }
+
+        EVROverlayError SetOverlayAlpha(VROverlayHandle_t handle, float alpha) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            it->second.alpha = alpha;
+            return VROverlayError_None;
+        }
+
+        const char *GetOverlayErrorNameFromEnum(EVROverlayError error) override
+        {
+            return error == VROverlayError_None ? "VROverlayError_None" : "VROverlayError (headless)";
+        }
+
         // Accepted and ignored: placement and look of overlays don't matter without a headset.
         EVROverlayError SetOverlayFlag(VROverlayHandle_t, VROverlayFlags, bool) override { return VROverlayError_None; }
         EVROverlayError SetOverlayInputMethod(VROverlayHandle_t, VROverlayInputMethod) override { return VROverlayError_None; }
@@ -748,8 +861,7 @@ namespace
         EVROverlayError SetOverlayCurvature(VROverlayHandle_t, float) override { return VROverlayError_None; }
         EVROverlayError SetOverlayTexelAspect(VROverlayHandle_t, float) override { return VROverlayError_None; }
         EVROverlayError SetOverlayTextureBounds(VROverlayHandle_t, const VRTextureBounds_t *) override { return VROverlayError_None; }
-        EVROverlayError SetOverlayTransformAbsolute(VROverlayHandle_t, ETrackingUniverseOrigin, const HmdMatrix34_t *) override { return VROverlayError_None; }
-        EVROverlayError SetOverlayWidthInMeters(VROverlayHandle_t, float) override { return VROverlayError_None; }
+        EVROverlayError SetOverlaySortOrder(VROverlayHandle_t, uint32_t) override { return VROverlayError_None; }
 
     private:
         EVROverlayError SetVisible(VROverlayHandle_t handle, bool visible)
