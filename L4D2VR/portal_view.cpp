@@ -208,6 +208,11 @@ void PortalView::SeePassage(const void *portal)
         memcpy(g_Passage.matrix, static_cast<const uint8_t *>(portal) + kPortal_MatrixToLinked, sizeof(g_Passage.matrix));
 }
 
+const float (*PortalView::PassageMatrix())[4]
+{
+    return g_Passage.hasMatrix ? g_Passage.matrix : nullptr;
+}
+
 bool PortalView::ViewJumped(const Vector &position, const Vector &lastPosition, float fallbackDistance, int &frames)
 {
     frames = ++g_Passage.frames;

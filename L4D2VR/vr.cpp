@@ -1488,6 +1488,7 @@ void VR::ParseConfigFile()
     parseOrDefault("IPDScale", m_IpdScale, 1.0f);
     parseOrDefault("6DOF", m_6DOF, true);
     parseOrDefault("SeatedMode", m_SeatedMode, false);
+    parseOrDefault("Roomscale", m_Roomscale, true);
     parseOrDefault("SeatedHeightOffset", m_SeatedHeightOffset, 4.0f);
     /*parseOrDefault("HudDistance", m_HudDistance, 1.3f);
     parseOrDefault("HudSize", m_HudSize, 4.0f);

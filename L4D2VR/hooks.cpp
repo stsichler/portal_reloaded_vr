@@ -6,6 +6,7 @@
 #include "vr.h"
 #include "offsets.h"
 #include "portal_view.h"
+#include "roomscale.h"
 #include <iostream>
 
 Hooks::Hooks(Game *game)
@@ -218,7 +219,10 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	}
 
 	if (m_Game->m_VguiSurface->IsCursorVisible())
+	{
+		Roomscale::Reset();
 		return hkRenderView.fOriginal(ecx, setup, hudViewSetup, nClearFlags, whatToDraw);
+	}
 
 	//VPanel* g_pFullscreenRootPanel = *(VPanel**)(m_Game->m_Offsets->g_pFullscreenRootPanel.address);
 
@@ -257,6 +261,7 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 			// center, rotated by m_RotationOffset) and the gun were placed with the former rotation,
 			// for one frame off by up to twice the head's distance from the center.
 			m_VR->UpdateTracking();
+			Roomscale::ThroughPortal(PortalView::PassageMatrix());
 			PortalView::PlaceViewModelsAgain(m_VR);
 			std::cout << "[Portal] view jumped " << distance << " units after " << frames << " frame(s), turned by "
 				<< m_VR->m_PortalRotationOffset.y << " deg\n";
@@ -266,6 +271,10 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	}
 
 	m_VR->m_SetupOrigin = position;
+
+	// Before the eyes are placed; the gun was placed earlier in the frame and follows the room.
+	if (Roomscale::Update(position))
+		PortalView::PlaceViewModelsAgain(m_VR);
 
 	Vector hmdAngle = m_VR->GetViewAngle();
 	QAngle inGameAngle(hmdAngle.x, hmdAngle.y, hmdAngle.z);
@@ -379,31 +388,8 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 
 		}
 
-		if (m_VR->m_RoomscaleActive)
-		{
-			// How much have we moved since last CreateMove?
-			Vector setupOriginToHMD = (m_VR->m_HmdPosRelativeRaw - m_VR->m_HmdPosRelativeRawPrev) * m_VR->m_VRScale; //m_VR->m_HmdPosRelative - m_VR->m_HmdPosRelativePrev;
-			m_VR->m_HmdPosRelativeRawPrev = m_VR->m_HmdPosRelativeRaw;
-
-			setupOriginToHMD.z = 0;
-			float distance = VectorLength(setupOriginToHMD);
-			if (distance > 0)
-			{
-				float forwardSpeed = DotProduct2D(setupOriginToHMD, m_VR->m_HmdForward);
-				float sideSpeed = DotProduct2D(setupOriginToHMD, m_VR->m_HmdRight);
-				cmd->forwardmove += distance * forwardSpeed;
-				cmd->sidemove += distance * sideSpeed;
-
-				// Let's update the position and the previous too
-				/*m_VR->m_HmdPosRelative -= setupOriginToHMD;
-				m_VR->m_HmdPosRelativePrev = m_VR->m_HmdPosRelative;*/
-
-				/*m_VR->m_Center += m_VR->m_HmdPosRelativeRaw - m_VR->m_HmdPosRelativeRawPrev;
-				m_VR->m_HmdPosRelativeRawPrev = m_VR->m_HmdPosRelativeRaw;*/
-
-				//m_VR->ResetPosition();
-			}
-		}
+		// The player walks after the head (roomscale.cpp; replaces m_RoomscaleActive, never set).
+		Roomscale::Move(cmd->viewangles.y, cmd->forwardmove, cmd->sidemove);
 	}
 
 	return false;

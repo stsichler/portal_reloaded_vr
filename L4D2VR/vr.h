@@ -195,6 +195,7 @@ public:
 	float m_IpdScale = 1.0;
 	bool m_6DOF = true;
 	bool m_SeatedMode = false;
+	bool m_Roomscale = true; // the player follows the head walking in the room (roomscale.cpp)
 	float m_SeatedHeightOffset = 4.0;
 	float m_HudDistance = 1.3;
 	float m_HudSize = 4.0;
@@ -236,6 +237,8 @@ public:
 	bool CheckDigitalActionChanged(vr::VRActionHandle_t& actionHandle, bool& state);
 	bool GetAnalogActionData(vr::VRActionHandle_t &actionHandle, vr::InputAnalogActionData_t &analogDataOut);
 	void ResetPosition();
+	// The room moves along with the player's eyes by step (world units): the head stays (roomscale.cpp).
+	void MoveRoom(const Vector &step);
 	void GetPoseData(vr::TrackedDevicePose_t &poseRaw, TrackedDevicePoseData &poseOut);
 	// Makes and completes VR\config.txt from VR\config.default.txt (config_file.cpp).
 	static void CompleteConfigFile();

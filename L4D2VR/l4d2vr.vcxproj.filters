@@ -30,6 +30,9 @@
     <ClInclude Include="portal_view.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="roomscale.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="log.h">
       <Filter>Source Files</Filter>
     </ClInclude>
@@ -846,6 +849,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="portal_view.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="roomscale.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="vr.cpp">

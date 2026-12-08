@@ -45,4 +45,8 @@ namespace PortalView
     // than to that position itself. No distance threshold: with portals side by side the jump can
     // be short. Without a portal, the jump must exceed fallbackDistance as before.
     bool ViewJumped(const Vector &position, const Vector &lastPosition, float fallbackDistance, int &frames);
+
+    // The matrix of the portal of the last passage (through it to its linked portal), nullptr if
+    // the passage had no portal.
+    const float (*PassageMatrix())[4];
 }
