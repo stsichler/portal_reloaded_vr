@@ -1048,12 +1048,12 @@ void VR::UpdateTracking()
     UpdateHMDAngles();
 
     m_HmdPosRelative = hmdPosCorrected * m_VRScale;
+    // 64 is the game's eye height above the player's feet. Standing, the HMD's height above the
+    // floor counts; seated, its height above the reset position plus the eyes of the body height.
     if (!m_SeatedMode)
-        // 64 is the eye view height from the player's base position
-        // we subtract this here so that we place the HMD height at the actual player height if 6DOF is enabled
         m_HmdPosRelative.z -= 64;
     else
-        m_HmdPosRelative.z += m_SeatedHeightOffset;
+        m_HmdPosRelative.z += (m_BodyHeight - kEyeBelowCrown) / 100 * m_VRScale - 64;
 
     // Roomscale setup
     /*Vector cameraMovingDirection = m_Center - m_SetupOriginPrev;
@@ -1528,12 +1528,12 @@ void VR::ParseConfigFile()
     parseOrDefault("LeftHanded", m_LeftHanded, false);
     parseOrDefault("WalkWithRightStick", m_WalkWithRightStick, false);
     parseOrDefault("HeadOrientedWalking", m_HeadOrientedWalking, false);
-    parseOrDefault("VRScale", m_VRScale, 43.2f);
+    parseOrDefault("VRScale", m_VRScale, 44.7f);
     parseOrDefault("IPDScale", m_IpdScale, 1.0f);
     parseOrDefault("6DOF", m_6DOF, true);
     parseOrDefault("SeatedMode", m_SeatedMode, false);
     parseOrDefault("Roomscale", m_Roomscale, true);
-    parseOrDefault("SeatedHeightOffset", m_SeatedHeightOffset, 4.0f);
+    parseOrDefault("BodyHeight", m_BodyHeight, 170.0f);
     /*parseOrDefault("HudDistance", m_HudDistance, 1.3f);
     parseOrDefault("HudSize", m_HudSize, 4.0f);
     parseOrDefault("HudAlwaysVisible", m_HudAlwaysVisible, false);*/

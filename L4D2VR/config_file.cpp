@@ -13,6 +13,8 @@
 #include <iterator>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdlib>
 
 namespace
 {
@@ -161,8 +163,50 @@ void VR::CompleteConfigFile()
             }
         }
     };
+    // SeatedHeightOffset (source units above the game's eye height 64) becomes BodyHeight with the
+    // eye height the player had, in meters at the file's VRScale. The defaults (43.2 with 4) give
+    // the default line. Without BodyHeight in config.default.txt (older package files) it stays.
+    if (keys.count("SeatedHeightOffset") && defaultLines.count("BodyHeight"))
+    {
+        float oldScale = 43.2f;
+        for (const std::string &line : lines)
+            if (KeyOf(line) == "VRScale")
+                oldScale = std::strtof(ValueOf(line).c_str(), nullptr);
+        const std::string &defaultLine = defaultLines["BodyHeight"];
+        for (auto line = lines.begin(); line != lines.end();)
+        {
+            if (KeyOf(*line) != "SeatedHeightOffset")
+            {
+                ++line;
+                continue;
+            }
+            migrated = true;
+            if (keys.count("BodyHeight"))
+            {
+                std::cout << "config.txt: SeatedHeightOffset removed, BodyHeight replaces it\n";
+                line = lines.erase(line);
+                continue;
+            }
+            const std::string offsetText = ValueOf(*line);
+            char *end = nullptr;
+            const float offset = std::strtof(offsetText.c_str(), &end);
+            if (offsetText.empty() || *end != '\0' || !(oldScale > 0) || (oldScale == 43.2f && offset == 4.0f))
+                *line = defaultLine;
+            else
+            {
+                const size_t comment = defaultLine.find(" #");
+                *line = "BodyHeight=" + std::to_string(std::lround((64 + offset) / oldScale * 100 + VR::kEyeBelowCrown))
+                    + (comment == std::string::npos ? "" : defaultLine.substr(comment));
+            }
+            keys["BodyHeight"] = true;
+            std::cout << "config.txt: SeatedHeightOffset became " << KeyOf(*line) << "=" << ValueOf(*line) << "\n";
+            ++line;
+        }
+    }
     // Defaults of Portal: Revolution VR (Stefan, 2026-12-08); CameraUprightRecoverySpeed is
-    // replaced by CameraUprightRecoveryTime, a stale line of it is ignored.
+    // replaced by CameraUprightRecoveryTime, a stale line of it is ignored. VRScale 44.7: the
+    // player 1.70 m tall; keyboards and desks fit, railings and doors would want more.
+    migrate("v0.2.0p1-reloaded.5", "VRScale", "43.2");
     migrate("v0.2.0p1-reloaded.5", "SnapTurnAngle", "45.0");
     migrate("v0.2.0p1-reloaded.5", "ApplyPitchAndRollPortalRotationOffset", "false");
     // The aim dot instead of the laser (Stefan, 2026-12-08), as in Portal: Revolution VR.

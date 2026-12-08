@@ -203,12 +203,13 @@ public:
 	bool m_LeftHanded = false;
 	bool m_WalkWithRightStick = false; // the right stick walks, the left one turns
 	bool m_HeadOrientedWalking = false; // the walk stick walks where the head looks, not its controller
-	float m_VRScale = 43.2;
+	float m_VRScale = 44.7; // source units per meter; 44.7: the game's player is 1.70 m tall
 	float m_IpdScale = 1.0;
 	bool m_6DOF = true;
 	bool m_SeatedMode = false;
 	bool m_Roomscale = true; // the player follows the head walking in the room (roomscale.cpp)
-	float m_SeatedHeightOffset = 4.0;
+	float m_BodyHeight = 170.0f; // cm; seated, the eyes are kEyeBelowCrown lower
+	static constexpr float kEyeBelowCrown = 11.0f; // cm, about the same for all adults
 	float m_HudDistance = 1.3;
 	float m_HudSize = 4.0;
 	bool m_HudAlwaysVisible = false;
