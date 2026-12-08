@@ -421,6 +421,8 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	};
 	renderEye(leftEyeView, m_VR->m_LeftEyeTexture, m_VR->GetViewOriginLeft(position), "left", eyeWhatToDraw);
 	renderEye(rightEyeView, m_VR->m_RightEyeTexture, m_VR->GetViewOriginRight(position), "right", whatToDraw);
+	PortalView::TraceFrame(position, QAngle(setup.angles.x, setup.angles.y, setup.angles.z), leftEyeView.origin, QAngle(leftEyeView.angles.x, leftEyeView.angles.y, leftEyeView.angles.z),
+		rightEyeView.origin, QAngle(rightEyeView.angles.x, rightEyeView.angles.y, rightEyeView.angles.z), jumped);
 	PortalView::EndFrame();
 
 	m_PushedHud = false;

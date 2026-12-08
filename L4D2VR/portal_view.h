@@ -49,4 +49,9 @@ namespace PortalView
     // The matrix of the portal of the last passage (through it to its linked portal), nullptr if
     // the passage had no portal.
     const float (*PassageMatrix())[4];
+
+    // Test aid (L4D2VR_TRACE_PORTAL=1): per frame the game's eye, both eyes and the gun as
+    // rendered, logged from a few frames before a passage to 40 frames after it.
+    void TraceFrame(const Vector &gameEye, const QAngle &viewAngles, const Vector &left, const QAngle &leftAngles,
+                    const Vector &right, const QAngle &rightAngles, bool jumped);
 }

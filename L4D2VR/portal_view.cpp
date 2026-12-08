@@ -200,8 +200,59 @@ namespace
     constexpr int kPassage_MaxFrames = 180;
 }
 
+namespace
+{
+    bool TraceEnabled()
+    {
+        static const bool enabled = [] {
+            const char *env = getenv("L4D2VR_TRACE_PORTAL");
+            return env && strcmp(env, "1") == 0;
+        }();
+        return enabled;
+    }
+
+    std::string g_TraceRing[8];
+    int g_TraceCount = 0;     // frames traced so far
+    int g_TraceRemaining = 0; // frames still to log after a passage
+
+    void StartTrace()
+    {
+        if (!TraceEnabled())
+            return;
+        // The frames before the passage, from the ring.
+        const int first = (std::max)(0, g_TraceCount - (int)std::size(g_TraceRing));
+        for (int i = first; i < g_TraceCount; ++i)
+            std::cout << g_TraceRing[i % std::size(g_TraceRing)];
+        g_TraceRemaining = 40;
+    }
+}
+
+void PortalView::TraceFrame(const Vector &gameEye, const QAngle &viewAngles, const Vector &left, const QAngle &leftAngles,
+                            const Vector &right, const QAngle &rightAngles, bool jumped)
+{
+    if (!TraceEnabled())
+        return;
+    const GunPlacement gun = g_GunCount > 0 ? g_Guns[0] : GunPlacement();
+    char line[512];
+    snprintf(line, sizeof(line),
+             "[Trace] n=%d jump=%d game=%.3f,%.3f,%.3f Ga=%.3f,%.3f,%.3f L=%.3f,%.3f,%.3f La=%.3f,%.3f,%.3f "
+             "R=%.3f,%.3f,%.3f Ra=%.3f,%.3f,%.3f gun=%.3f,%.3f,%.3f ga=%.3f,%.3f,%.3f\n",
+             g_TraceCount, jumped ? 1 : 0, gameEye.x, gameEye.y, gameEye.z, viewAngles.x, viewAngles.y,
+             viewAngles.z, left.x, left.y, left.z,
+             leftAngles.x, leftAngles.y, leftAngles.z, right.x, right.y, right.z, rightAngles.x,
+             rightAngles.y, rightAngles.z, gun.origin.x, gun.origin.y, gun.origin.z, gun.angles.x,
+             gun.angles.y, gun.angles.z);
+    g_TraceRing[g_TraceCount++ % std::size(g_TraceRing)] = line;
+    if (g_TraceRemaining > 0)
+    {
+        --g_TraceRemaining;
+        std::cout << line;
+    }
+}
+
 void PortalView::SeePassage(const void *portal)
 {
+    StartTrace();
     g_Passage.hasMatrix = portal != nullptr;
     g_Passage.frames = 0;
     if (portal)
