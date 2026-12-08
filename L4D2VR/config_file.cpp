@@ -41,7 +41,7 @@ namespace
 
     // The newest release whose defaults a file can be assumed to have without a version line
     // written by a release. Raise it to the release that brings a migration, with the migration.
-    const char *const kNewestMigration = "v0.2.0p1-reloaded.4";
+    const char *const kNewestMigration = "v0.2.0p1-reloaded.5";
     const std::string kVersionPrefix = "# l4d2vr ", kVersionSuffix = " (do not edit this line!)";
 
     bool Read(const char *path, std::string &text)
@@ -58,6 +58,16 @@ namespace
     {
         const size_t equals = line.find('=');
         return equals == std::string::npos || line[0] == '#' ? std::string() : line.substr(0, equals);
+    }
+
+    // The value of a line with a key, without a comment and surrounding spaces.
+    std::string ValueOf(const std::string &line)
+    {
+        const size_t equals = line.find('=');
+        std::string value = line.substr(equals + 1, line.find('#', equals) - equals - 1);
+        value.erase(0, value.find_first_not_of(" \t"));
+        value.erase(value.find_last_not_of(" \t") + 1);
+        return value;
     }
 }
 
@@ -135,9 +145,27 @@ void VR::CompleteConfigFile()
     // Migrations go here: for files with ParseVersion(fileVersion) older than the release that
     // changes a default, replace the line of a value still at the former default with
     // defaultLines[key], and raise kNewestMigration to that release.
+    bool migrated = false;
+    const auto migrate = [&](const char *release, const char *key, const char *formerDefault)
+    {
+        if (!(ParseVersion(fileVersion) < ParseVersion(release)) || !defaultLines.count(key))
+            return;
+        for (std::string &line : lines)
+        {
+            if (KeyOf(line) == key && ValueOf(line) == formerDefault && line != defaultLines[key])
+            {
+                std::cout << "config.txt: " << key << " was " << formerDefault << ", the former default: now "
+                          << ValueOf(defaultLines[key]) << "\n";
+                line = defaultLines[key];
+                migrated = true;
+            }
+        }
+    };
+    // The aim dot instead of the laser (Stefan, 2026-12-08), as in Portal: Revolution VR.
+    migrate("v0.2.0p1-reloaded.5", "AimMode", "2");
 
     const std::string newVersionLine = versionLine(fileVersion);
-    const bool changed = !versionLineFirst || versionLines.size() != 1 || versionLines[0] != newVersionLine;
+    const bool changed = migrated || !versionLineFirst || versionLines.size() != 1 || versionLines[0] != newVersionLine;
     if (changed)
     {
         std::cout << "config.txt: version line " << newVersionLine << "\n";
