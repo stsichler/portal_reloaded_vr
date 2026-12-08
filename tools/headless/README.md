@@ -35,6 +35,9 @@ tools/headless/run.sh stop
 | `glide hmd\|left\|right x y z pitch yaw roll N` | move evenly to that pose over N frames (like a real head) |
 | `button NAME 0\|1`, `press NAME [frames]` | digital action, e.g. `Jump`, `PrimaryAttack` (last part of the path is enough) |
 | `axis NAME x [y]` | analog action, e.g. `axis Walk 0 1` |
+| `aim left\|right u v` | point the controller at a spot of the menu overlay (0…1 from its top left) |
+| `laser [down\|up\|click [frames]]` | SteamVR's laser mouse: the trigger of the pointing controller; alone: where the laser is (overlay mouse coordinates) |
+| `scroll N` | the thumbstick of the pointing controller, N notches (+ up) |
 | `wait N` | wait for N frames |
 | `fps N` | frame rate of the simulated headset (default 90) |
 | `screenshot NAME [scale]` | next submitted eyes and visible overlays as PNG (default half size); `_window`: the back buffer at full size, which the window would show scaled to its size (vsync-free, unscaled) |

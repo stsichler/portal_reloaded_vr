@@ -129,8 +129,22 @@ namespace
         float widthInMeters = 1.0f;
         float alpha = 1.0f;
         uint32_t sortOrder = 0; // higher is drawn over lower
+        // Laser mouse (UpdateLaser): what SteamVR needs to turn a hit into mouse coordinates.
+        bool mouseInput = false; // VROverlayInputMethod_Mouse
+        uint32_t textureWidth = 0, textureHeight = 0;
+        VRTextureBounds_t bounds{ 0, 0, 1, 1 };
+        float texelAspect = 1.0f;
+        HmdVector2_t mouseScale{ { 1, 1 } };
+        std::vector<VREvent_t> events; // for PollNextOverlayEvent, oldest first
+        bool laserOn = false, laserDown = false;
+        float laserX = -1, laserY = -1;
     };
     std::map<VROverlayHandle_t, Overlay> g_Overlays;
+
+    // Laser mouse, as SteamVR's on an overlay with VROverlayInputMethod_Mouse: the trigger of the
+    // pointing controller (g_LaserDown) and its thumbstick (g_LaserScroll, steps, + = up).
+    bool g_LaserDown = false;
+    int g_LaserScroll = 0;
 
     // Screenshot request: the next submitted eyes (and visible overlays) are saved.
     struct Screenshot
@@ -472,6 +486,170 @@ namespace
     }
     constexpr float kHalfIpd = 0.032f;
 
+    // ---------------------------------------------------------------- laser mouse
+
+    // The quad of an overlay in its own space: width × height meters, centered, +Y up. The height
+    // follows the shown part of the texture and the texel aspect; the transform may scale it
+    // further (as the mod's menu transform does), applied in RayHit.
+    bool OverlaySize(const Overlay &overlay, float &width, float &height)
+    {
+        const float texelsWide = overlay.textureWidth * fabsf(overlay.bounds.uMax - overlay.bounds.uMin);
+        const float texelsHigh = overlay.textureHeight * fabsf(overlay.bounds.vMax - overlay.bounds.vMin);
+        if (texelsWide <= 0 || texelsHigh <= 0 || overlay.texelAspect <= 0)
+            return false;
+        width = overlay.widthInMeters;
+        height = width * texelsHigh / texelsWide / overlay.texelAspect;
+        return true;
+    }
+
+    // Where a ray hits a visible overlay with an absolute transform (flat: SteamVR's curvature is
+    // left out). u, v run across the quad from its top left (0…1).
+    bool RayHit(const Overlay &overlay, const float source[3], const float direction[3], float &u, float &v, float &distance)
+    {
+        float width, height;
+        if (!overlay.visible || !overlay.hasTransform || overlay.headRelative || !OverlaySize(overlay, width, height))
+            return false;
+        // source + t·direction = transform·(x, y, 0, 1), for x, y, t (Cramer's rule).
+        const HmdMatrix34_t &m = overlay.transform;
+        const float a[3][3] = { { m.m[0][0], m.m[0][1], -direction[0] }, { m.m[1][0], m.m[1][1], -direction[1] }, { m.m[2][0], m.m[2][1], -direction[2] } };
+        const float b[3] = { source[0] - m.m[0][3], source[1] - m.m[1][3], source[2] - m.m[2][3] };
+        auto det = [](const float c[3][3]) {
+            return c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0]) +
+                   c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0]);
+        };
+        const float d = det(a);
+        if (fabsf(d) < 1e-9f)
+            return false;
+        float solution[3];
+        for (int k = 0; k < 3; ++k)
+        {
+            float c[3][3];
+            memcpy(c, a, sizeof(c));
+            for (int i = 0; i < 3; ++i)
+                c[i][k] = b[i];
+            solution[k] = det(c) / d;
+        }
+        if (solution[2] <= 0)
+            return false;
+        u = solution[0] / width + 0.5f;
+        v = 0.5f - solution[1] / height;
+        distance = solution[2] * sqrtf(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]);
+        return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+    }
+
+    // A controller's ray: from its position along its -Z.
+    bool ControllerHit(const Overlay &overlay, TrackedDeviceIndex_t hand, float &u, float &v, float &distance)
+    {
+        const HmdMatrix34_t m = PoseMatrix(g_Poses[hand]);
+        const float source[3] = { m.m[0][3], m.m[1][3], m.m[2][3] };
+        const float direction[3] = { -m.m[0][2], -m.m[1][2], -m.m[2][2] };
+        return RayHit(overlay, source, direction, u, v, distance);
+    }
+
+    // Mouse coordinates as SteamVR's (openvr.h: "bottom left of the texture is 0,0"), in the texture
+    // with its bounds applied, times the mouse scale. The mod's conversion in game
+    // (VR::ProcessMenuInput) relies on the bounds being applied.
+    void MouseCoordinates(const Overlay &overlay, float u, float v, float &x, float &y)
+    {
+        const float textureU = overlay.bounds.uMin + u * (overlay.bounds.uMax - overlay.bounds.uMin);
+        const float textureV = overlay.bounds.vMin + v * (overlay.bounds.vMax - overlay.bounds.vMin);
+        x = textureU * overlay.mouseScale.v[0];
+        y = (1 - textureV) * overlay.mouseScale.v[1];
+    }
+
+    // Once per frame (g_Mutex held): the right controller's laser, else the left one's, on each
+    // overlay with mouse input; queues the events SteamVR would send.
+    void UpdateLaser()
+    {
+        for (auto &entry : g_Overlays)
+        {
+            Overlay &overlay = entry.second;
+            if (!overlay.mouseInput)
+                continue;
+            float u = 0, v = 0, distance = 0;
+            TrackedDeviceIndex_t hand = kRightHand;
+            const bool hit = ControllerHit(overlay, kRightHand, u, v, distance) || ControllerHit(overlay, hand = kLeftHand, u, v, distance);
+            auto push = [&](EVREventType type) -> VREvent_t & {
+                if (overlay.events.size() >= 256)
+                    overlay.events.erase(overlay.events.begin());
+                VREvent_t event{};
+                event.eventType = type;
+                event.trackedDeviceIndex = hand;
+                overlay.events.push_back(event);
+                return overlay.events.back();
+            };
+            auto mouse = [&](EVREventType type) {
+                VREvent_t &event = push(type);
+                event.data.mouse.x = overlay.laserX;
+                event.data.mouse.y = overlay.laserY;
+                event.data.mouse.button = type == VREvent_MouseMove && !overlay.laserDown ? 0 : VRMouseButton_Left;
+            };
+            if (!hit)
+            {
+                if (overlay.laserDown)
+                    mouse(VREvent_MouseButtonUp);
+                if (overlay.laserOn)
+                    Log("[laser] off %s", overlay.key.c_str());
+                overlay.laserOn = overlay.laserDown = false;
+                continue;
+            }
+            float x, y;
+            MouseCoordinates(overlay, u, v, x, y);
+            if (!overlay.laserOn)
+                Log("[laser] on %s (%s hand) at %.0f, %.0f", overlay.key.c_str(), hand == kRightHand ? "right" : "left", x, y);
+            overlay.laserOn = true;
+            if (x != overlay.laserX || y != overlay.laserY)
+            {
+                overlay.laserX = x;
+                overlay.laserY = y;
+                mouse(VREvent_MouseMove);
+            }
+            if (g_LaserDown != overlay.laserDown)
+            {
+                overlay.laserDown = g_LaserDown;
+                mouse(g_LaserDown ? VREvent_MouseButtonDown : VREvent_MouseButtonUp);
+                Log("[laser] button %s on %s at %.0f, %.0f", g_LaserDown ? "down" : "up", overlay.key.c_str(), x, y);
+            }
+            for (; g_LaserScroll != 0; g_LaserScroll -= g_LaserScroll > 0 ? 1 : -1)
+            {
+                VREvent_t &event = push(VREvent_ScrollDiscrete);
+                event.data.scroll.ydelta = g_LaserScroll > 0 ? 1.0f : -1.0f;
+                event.data.scroll.viewportscale = 1.0f;
+                Log("[laser] scroll %+.0f on %s at %.0f, %.0f", event.data.scroll.ydelta, overlay.key.c_str(), x, y);
+            }
+        }
+        g_LaserScroll = 0; // nothing hit: the thumbstick does nothing
+    }
+
+    // Points a controller at a spot of the visible overlay with mouse input (u, v from its top
+    // left, 0…1), from where it is (g_Mutex held).
+    std::string Aim(TrackedDeviceIndex_t hand, float u, float v)
+    {
+        for (const auto &entry : g_Overlays)
+        {
+            const Overlay &overlay = entry.second;
+            float width, height;
+            if (!overlay.mouseInput || !overlay.visible || !overlay.hasTransform || overlay.headRelative || !OverlaySize(overlay, width, height))
+                continue;
+            const HmdMatrix34_t &m = overlay.transform;
+            const float x = (u - 0.5f) * width, y = (0.5f - v) * height;
+            float direction[3];
+            for (int i = 0; i < 3; ++i)
+                direction[i] = m.m[i][0] * x + m.m[i][1] * y + m.m[i][3] - g_Poses[hand].position[i];
+            const float length = sqrtf(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]);
+            if (length < 1e-6f)
+                return "err controller in the overlay";
+            const float r = 180.0f / 3.14159265358979f;
+            // Forward of PoseMatrix: (-sin yaw cos pitch, sin pitch, -cos yaw cos pitch).
+            g_Poses[hand].angles[0] = asinf(direction[1] / length) * r;
+            g_Poses[hand].angles[1] = atan2f(-direction[0], -direction[2]) * r;
+            g_Poses[hand].angles[2] = 0;
+            g_Glides[hand].active = false;
+            return "ok " + overlay.key;
+        }
+        return "err no visible overlay with mouse input";
+    }
+
     // Draws the visible overlays set with SetOverlayRaw (e.g. an aim dot) into an eye image, as the
     // compositor would show them. Assumes the eye image is a symmetric frustum covering the whole
     // field of view (as the mod renders it; the bounds of Submit only crop it). Each overlay is
@@ -646,6 +824,7 @@ namespace
             {
                 std::lock_guard<std::mutex> lock(g_Mutex);
                 AdvanceGlides();
+                UpdateLaser();
             }
             if (render)
                 FillPoses(render, renderCount);
@@ -832,11 +1011,46 @@ namespace
                 return VROverlayError_UnknownOverlay;
             it->second.texture = *texture;
             it->second.hasTexture = true;
+            if (texture->eType == TextureType_Vulkan && texture->handle)
+            {
+                const auto *data = (const VRVulkanTextureData_t *)texture->handle;
+                it->second.textureWidth = data->m_nWidth;
+                it->second.textureHeight = data->m_nHeight;
+            }
             return VROverlayError_None;
         }
 
-        bool PollNextOverlayEvent(VROverlayHandle_t, VREvent_t *, uint32_t) override { return false; }
-        bool ComputeOverlayIntersection(VROverlayHandle_t, const VROverlayIntersectionParams_t *, VROverlayIntersectionResults_t *) override { return false; }
+        bool PollNextOverlayEvent(VROverlayHandle_t handle, VREvent_t *event, uint32_t size) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end() || it->second.events.empty() || !event)
+                return false;
+            memcpy(event, &it->second.events.front(), (std::min)((size_t)size, sizeof(VREvent_t)));
+            it->second.events.erase(it->second.events.begin());
+            return true;
+        }
+
+        bool ComputeOverlayIntersection(VROverlayHandle_t handle, const VROverlayIntersectionParams_t *params, VROverlayIntersectionResults_t *results) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            float u, v, distance;
+            if (it == g_Overlays.end() || !params || !RayHit(it->second, params->vSource.v, params->vDirection.v, u, v, distance))
+                return false;
+            if (results)
+            {
+                for (int i = 0; i < 3; ++i)
+                {
+                    results->vPoint.v[i] = params->vSource.v[i] + params->vDirection.v[i] * distance;
+                    results->vNormal.v[i] = it->second.transform.m[i][2];
+                }
+                results->vUVs.v[0] = u;
+                results->vUVs.v[1] = 1 - v;
+                results->fDistance = distance;
+            }
+            return true;
+        }
 
         // Kept for overlays drawn into screenshots (CompositeRawOverlays).
         EVROverlayError SetOverlayRaw(VROverlayHandle_t handle, void *buffer, uint32_t width, uint32_t height, uint32_t bytesPerPixel) override
@@ -918,11 +1132,33 @@ namespace
 
         // Accepted and ignored: placement and look of overlays don't matter without a headset.
         EVROverlayError SetOverlayFlag(VROverlayHandle_t, VROverlayFlags, bool) override { return VROverlayError_None; }
-        EVROverlayError SetOverlayInputMethod(VROverlayHandle_t, VROverlayInputMethod) override { return VROverlayError_None; }
-        EVROverlayError SetOverlayMouseScale(VROverlayHandle_t, const HmdVector2_t *) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayInputMethod(VROverlayHandle_t handle, VROverlayInputMethod method) override
+        {
+            return Set(handle, [&](Overlay &overlay) { overlay.mouseInput = method == VROverlayInputMethod_Mouse; });
+        }
+        EVROverlayError SetOverlayMouseScale(VROverlayHandle_t handle, const HmdVector2_t *scale) override
+        {
+            return Set(handle, [&](Overlay &overlay) { overlay.mouseScale = *scale; });
+        }
         EVROverlayError SetOverlayCurvature(VROverlayHandle_t, float) override { return VROverlayError_None; }
-        EVROverlayError SetOverlayTexelAspect(VROverlayHandle_t, float) override { return VROverlayError_None; }
-        EVROverlayError SetOverlayTextureBounds(VROverlayHandle_t, const VRTextureBounds_t *) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayTexelAspect(VROverlayHandle_t handle, float aspect) override
+        {
+            return Set(handle, [&](Overlay &overlay) { overlay.texelAspect = aspect; });
+        }
+        EVROverlayError SetOverlayTextureBounds(VROverlayHandle_t handle, const VRTextureBounds_t *bounds) override
+        {
+            return Set(handle, [&](Overlay &overlay) { overlay.bounds = *bounds; });
+        }
+
+        template <typename F> EVROverlayError Set(VROverlayHandle_t handle, F change)
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            change(it->second);
+            return VROverlayError_None;
+        }
 
     private:
         EVROverlayError SetVisible(VROverlayHandle_t handle, bool visible)
@@ -1083,6 +1319,51 @@ namespace
                 reply += " [" + error + "]";
             return reply;
         }
+        if (cmd == "laser")
+        {
+            std::string what;
+            in >> what;
+            what = Lower(what);
+            if (what == "down" || what == "up")
+            {
+                g_LaserDown = what == "down";
+                return WaitFrames(lock, 2) ? "ok" : "err no frames";
+            }
+            if (what == "click")
+            {
+                uint64_t frames = 5;
+                in >> frames;
+                g_LaserDown = true;
+                const bool ok = WaitFrames(lock, frames);
+                g_LaserDown = false;
+                return ok && WaitFrames(lock, 2) ? "ok" : "err no frames";
+            }
+            if (!what.empty())
+                return "err laser [down|up|click [frames]]";
+            std::ostringstream out;
+            out << "ok";
+            for (const auto &overlay : g_Overlays)
+                if (overlay.second.laserOn)
+                    out << " " << overlay.second.key << " " << (int)overlay.second.laserX << " " << (int)overlay.second.laserY;
+            return out.str() == "ok" ? "ok off" : out.str();
+        }
+        if (cmd == "scroll")
+        {
+            int steps = 0;
+            if (!(in >> steps))
+                return "err scroll N (+ up, - down)";
+            g_LaserScroll += steps;
+            return WaitFrames(lock, 2) ? "ok" : "err no frames";
+        }
+        if (cmd == "aim")
+        {
+            std::string side;
+            float u = 0, v = 0;
+            if (!(in >> side >> u >> v) || (Lower(side) != "left" && Lower(side) != "right"))
+                return "err aim left|right u v";
+            const std::string reply = Aim(Lower(side) == "left" ? kLeftHand : kRightHand, u, v);
+            return reply.compare(0, 2, "ok") == 0 && !WaitFrames(lock, 2) ? "err no frames" : reply;
+        }
         if (cmd == "status")
         {
             std::ostringstream out;
@@ -1098,7 +1379,7 @@ namespace
                 reply += " " + action.first;
             return reply;
         }
-        return "err unknown command: hmd hand glide button press axis wait fps screenshot status actions";
+        return "err unknown command: hmd hand glide button press axis aim laser scroll wait fps screenshot status actions";
     }
 
     void Serve(SOCKET client)
