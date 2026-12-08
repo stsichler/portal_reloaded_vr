@@ -707,6 +707,22 @@ namespace
             return GetActionHandle(name, handle);
         }
 
+        // Logged when a vibration starts (after 0.2 s without one) or its amplitude changes.
+        EVRInputError TriggerHapticVibrationAction(VRActionHandle_t action, float start, float duration, float frequency, float amplitude, VRInputValueHandle_t) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            if (!g_ActionNames.count(action))
+                return VRInputError_InvalidHandle;
+            static std::map<VRActionHandle_t, std::pair<float, ULONGLONG>> last;
+            const ULONGLONG now = GetTickCount64();
+            auto &[lastAmplitude, lastAt] = last[action];
+            if (now - lastAt > 200 || fabsf(amplitude - lastAmplitude) > 0.01f)
+                Log("[haptic] %s amplitude %.3f, %.3f s at %.0f Hz (start %.3f)", g_ActionNames[action].c_str(), amplitude, duration, frequency, start);
+            lastAmplitude = amplitude;
+            lastAt = now;
+            return VRInputError_None;
+        }
+
         EVRInputError GetActionHandle(const char *name, VRActionHandle_t *handle) override
         {
             std::lock_guard<std::mutex> lock(g_Mutex);
