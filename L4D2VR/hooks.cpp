@@ -8,6 +8,7 @@
 #include "portal_view.h"
 #include "roomscale.h"
 #include "rumble.h"
+#include "vr_menu.h"
 #include "vtables.h"
 #include <iostream>
 
@@ -56,6 +57,7 @@ Hooks::Hooks(Game *game)
 	initSourceHooks();
 	Rumble::Install();
 	InstallShutdownHook();
+	VRMenu::Install();
 
 	//hkGetRenderTarget.enableHook();
 	hkCalcViewModelView.enableHook();

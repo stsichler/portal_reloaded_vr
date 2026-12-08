@@ -42,6 +42,9 @@
     <ClInclude Include="convars.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="vr_menu.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="log.h">
       <Filter>Source Files</Filter>
     </ClInclude>
@@ -879,6 +882,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="convars.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="vr_menu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="vr.cpp">
