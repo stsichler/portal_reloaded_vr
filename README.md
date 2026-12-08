@@ -42,6 +42,10 @@ If the game isn't loading in VR:
 If the game is stuttering, try: 
 * Steam Settings -> Shader Pre-Caching -> Allow background processing of Vulkan shaders
 
+If you feel sick, change in `VR\config.txt` (applies at once):
+* `VignetteWalking=0.8`: darkens the edges of the view while you walk with the stick.
+* Keep `SnapTurning=true`; with `false`, `VignetteTurning` darkens the edges while you turn.
+
 If the game is crashing, try:
 * Lowering video settings
 * Disabling all add-ons then verifying integrity of game files

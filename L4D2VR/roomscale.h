@@ -22,4 +22,8 @@ namespace Roomscale
 
     // No world to see (menu): back in the game, the head starts centered on the player.
     void Reset();
+
+    // For the vignette: how far the game's eyes walked with the stick or keyboard from last to
+    // position. None against a wall, from walking in the room, in the air or through a portal.
+    float WalkedDistance(const Vector &position, const Vector &last);
 }

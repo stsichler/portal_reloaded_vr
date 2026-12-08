@@ -240,6 +240,14 @@ void Roomscale::Reset()
     g_State.hasPosition = false;
 }
 
+float Roomscale::WalkedDistance(const Vector &position, const Vector &last)
+{
+    Vector step = position - last;
+    step.z = 0;
+    const float distance = VectorLength(step);
+    return g_State.walking && PlayerOnGround() && distance <= kMaxStep ? distance : 0;
+}
+
 // The head stays where it is in the world although the player's eyes move by step (world units,
 // horizontal): the room moves along.
 void VR::MoveRoom(const Vector &step)

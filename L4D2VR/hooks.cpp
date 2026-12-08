@@ -223,6 +223,7 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	{
 		Roomscale::Reset();
 		m_VR->HideAimDot();
+		m_VR->HideVignette();
 		return hkRenderView.fOriginal(ecx, setup, hudViewSetup, nClearFlags, whatToDraw);
 	}
 
@@ -272,12 +273,14 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		}
 	}
 
+	const float walked = jumped ? 0 : Roomscale::WalkedDistance(position, m_VR->m_SetupOrigin);
 	m_VR->m_SetupOrigin = position;
 
 	// Before the eyes are placed; the gun was placed earlier in the frame and follows the room.
 	if (Roomscale::Update(position))
 		PortalView::PlaceViewModelsAgain(m_VR);
 	m_VR->UpdateAimDot(m_VR->GetViewOrigin(position));
+	m_VR->UpdateVignette(walked);
 
 	Vector hmdAngle = m_VR->GetViewAngle();
 	QAngle inGameAngle(hmdAngle.x, hmdAngle.y, hmdAngle.z);

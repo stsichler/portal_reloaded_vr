@@ -39,6 +39,7 @@ public:
 	vr::VROverlayHandle_t m_MainMenuHandle;
 	//vr::VROverlayHandle_t m_HUDHandle;
 	vr::VROverlayHandle_t m_AimDotHandle = vr::k_ulOverlayHandleInvalid; // AimMode 1 (aim_dot.cpp)
+	vr::VROverlayHandle_t m_VignetteHandle = vr::k_ulOverlayHandleInvalid; // vignette.cpp
 
 	float m_HorizontalOffsetLeft;
 	float m_VerticalOffsetLeft;
@@ -143,6 +144,7 @@ public:
 	TextureID m_CreatingTextureID = Texture_None;
 
 	bool m_PressedTurn = false;
+	float m_SmoothTurnRate = 0; // degrees per second the stick turns right now (vignette)
 	bool m_PushingThumbstick = false;
 	bool m_PointerCreated = false;
 
@@ -214,6 +216,19 @@ public:
 	float m_PortallingDetectionDistanceThreshold = 35.f; // The distance threshold used to detect portalling
 	bool m_ApplyPitchAndRollPortalRotationOffset = false; // If `true`, the camera pitch/roll follows the exit portal's orientation when portalling
 	float m_CameraUprightRecoverySpeed = 0.2f; // If the above is `true`, this controls how quickly the camera turns back upright after portalling
+	float m_VignetteWalking = 0.0f; // 0 = off, 1 = black
+	float m_VignetteTurning = 0.8f; // 0 = off, 1 = black
+	float m_VignetteAfterPortal = 1.0f; // 0 = off, 1 = black
+	float m_VignetteClearAngle = 20.0f; // degrees from the center of the view that stay clear
+
+	// Vignette state (vignette.cpp)
+	float m_VignetteMoving = 0; // current alpha from walking and turning, fades in and out
+	float m_VignetteAlpha = 0; // shown right now, 0 = hidden
+	float m_VignettePeak = 0; // highest alpha since it was shown
+	float m_VignetteTanHalfWidth = 1; // of the overlay, seen from the head
+	float m_VignetteDrawnAngle = -1; // the clear angle of its texture
+	std::chrono::steady_clock::time_point m_VignetteTime;
+	std::chrono::steady_clock::time_point m_VignetteShownAt;
 
 	VR() {};
 	VR(Game *game);
@@ -247,6 +262,11 @@ public:
 	void CreateAimDot();
 	void UpdateAimDot(const Vector &viewOrigin);
 	void HideAimDot();
+	// Comfort vignette (vignette.cpp); UpdateVignette once per game frame.
+	void CreateVignette();
+	void DrawVignette(float clearAngle);
+	void UpdateVignette(float walkedDistance);
+	void HideVignette();
 	QAngle GetRecommendedViewmodelAbsAngle();
 	void UpdateHMDAngles();
 	void UpdateTracking();

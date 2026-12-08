@@ -102,8 +102,9 @@ VR::VR(Game *game)
     m_Overlay->SetOverlayCurvature(m_MainMenuHandle, 0.15f);
     m_Overlay->SetOverlayMouseScale(m_MainMenuHandle, &mouseScaleMenu);
     CreateAimDot();
+    CreateVignette();
 
-    vr::VRCompositor()->SetTrackingSpace(m_SeatedMode 
+    vr::VRCompositor()->SetTrackingSpace(m_SeatedMode
         ? vr::TrackingUniverseSeated
         : vr::TrackingUniverseStanding);
 
@@ -303,6 +304,7 @@ void VR::SubmitVRTextures()
         if (!vr::VROverlay()->IsOverlayVisible(m_MainMenuHandle))
             RepositionOverlays();
         HideAimDot();
+        HideVignette();
 
         vr::VRTextureBounds_t bounds{ 0, 0, 1, 1 };
         if (m_Game->m_EngineClient->IsInGame())
@@ -674,6 +676,7 @@ void VR::ProcessInput()
 
     vr::InputAnalogActionData_t analogActionData;
 
+    m_SmoothTurnRate = 0;
     if (GetAnalogActionData(m_ActionTurn, analogActionData))
     {
         if (m_SnapTurning)
@@ -697,6 +700,8 @@ void VR::ProcessInput()
             float deadzone = 0.2;
             // smoother turning
             float xNormalized = (abs(analogActionData.x) - deadzone) / (1 - deadzone);
+            if (abs(analogActionData.x) > deadzone)
+                m_SmoothTurnRate = m_TurnSpeed * 1000 * xNormalized; // deltaTime is in ms
             if (analogActionData.x > deadzone)
             {
                 m_RotationOffset.y -= m_TurnSpeed * deltaTime * xNormalized;
@@ -1537,6 +1542,10 @@ void VR::ParseConfigFile()
     parseOrDefault("PortallingDetectionDistanceThreshold", m_PortallingDetectionDistanceThreshold, 35);
     parseOrDefault("ApplyPitchAndRollPortalRotationOffset", m_ApplyPitchAndRollPortalRotationOffset, false);
     parseOrDefault("CameraUprightRecoverySpeed", m_CameraUprightRecoverySpeed, 0.2f);
+    parseOrDefault("VignetteWalking", m_VignetteWalking, 0.0f);
+    parseOrDefault("VignetteTurning", m_VignetteTurning, 0.8f);
+    parseOrDefault("VignetteAfterPortal", m_VignetteAfterPortal, 1.0f);
+    parseOrDefault("VignetteClearAngle", m_VignetteClearAngle, 20.0f);
 }
 
 void VR::WaitForConfigUpdate()
