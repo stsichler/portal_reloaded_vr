@@ -124,9 +124,11 @@ namespace
         std::vector<uint8_t> raw; // RGBA
         uint32_t rawWidth = 0, rawHeight = 0;
         bool hasTransform = false;
+        bool headRelative = false; // transform relative to the HMD (e.g. a vignette)
         HmdMatrix34_t transform{};
         float widthInMeters = 1.0f;
         float alpha = 1.0f;
+        uint32_t sortOrder = 0; // higher is drawn over lower
     };
     std::map<VROverlayHandle_t, Overlay> g_Overlays;
 
@@ -470,14 +472,23 @@ namespace
         const HmdMatrix34_t head = PoseMatrix(g_Poses[0]);
         const float side = eye == Eye_Left ? -kHalfIpd : kHalfIpd;
         const float eyePos[3] = { head.m[0][3] + head.m[0][0] * side, head.m[1][3] + head.m[1][0] * side, head.m[2][3] + head.m[2][0] * side };
+        std::vector<const Overlay *> sorted;
         for (const auto &entry : g_Overlays)
+            sorted.push_back(&entry.second);
+        std::stable_sort(sorted.begin(), sorted.end(), [](const Overlay *a, const Overlay *b) { return a->sortOrder < b->sortOrder; });
+        for (const Overlay *drawn : sorted)
         {
-            const Overlay &overlay = entry.second;
+            const Overlay &overlay = *drawn;
             if (!overlay.visible || overlay.raw.empty() || !overlay.hasTransform)
                 continue;
+            float center[3];
+            for (int i = 0; i < 3; ++i)
+                center[i] = overlay.headRelative
+                    ? head.m[i][0] * overlay.transform.m[0][3] + head.m[i][1] * overlay.transform.m[1][3] + head.m[i][2] * overlay.transform.m[2][3] + head.m[i][3]
+                    : overlay.transform.m[i][3];
             float d[3], p[3];
             for (int i = 0; i < 3; ++i)
-                d[i] = overlay.transform.m[i][3] - eyePos[i];
+                d[i] = center[i] - eyePos[i];
             for (int i = 0; i < 3; ++i) // into the eye's axes: transpose of the head rotation
                 p[i] = head.m[0][i] * d[0] + head.m[1][i] * d[1] + head.m[2][i] * d[2];
             if (-p[2] <= 0.001f)
@@ -826,6 +837,32 @@ namespace
                 return VROverlayError_UnknownOverlay;
             it->second.transform = *transform;
             it->second.hasTransform = true;
+            it->second.headRelative = false;
+            return VROverlayError_None;
+        }
+
+        // Only the HMD; drawn into screenshots as an overlay facing the eye (CompositeRawOverlays).
+        EVROverlayError SetOverlayTransformTrackedDeviceRelative(VROverlayHandle_t handle, TrackedDeviceIndex_t device, const HmdMatrix34_t *transform) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            if (device != k_unTrackedDeviceIndex_Hmd)
+                return VROverlayError_InvalidParameter;
+            it->second.transform = *transform;
+            it->second.hasTransform = true;
+            it->second.headRelative = true;
+            return VROverlayError_None;
+        }
+
+        EVROverlayError SetOverlaySortOrder(VROverlayHandle_t handle, uint32_t sortOrder) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            it->second.sortOrder = sortOrder;
             return VROverlayError_None;
         }
 
@@ -861,7 +898,6 @@ namespace
         EVROverlayError SetOverlayCurvature(VROverlayHandle_t, float) override { return VROverlayError_None; }
         EVROverlayError SetOverlayTexelAspect(VROverlayHandle_t, float) override { return VROverlayError_None; }
         EVROverlayError SetOverlayTextureBounds(VROverlayHandle_t, const VRTextureBounds_t *) override { return VROverlayError_None; }
-        EVROverlayError SetOverlaySortOrder(VROverlayHandle_t, uint32_t) override { return VROverlayError_None; }
 
     private:
         EVROverlayError SetVisible(VROverlayHandle_t handle, bool visible)
