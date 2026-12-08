@@ -728,9 +728,12 @@ void VR::ProcessInput()
             return a * (1.0 - f) + (b * f);
         };
 
-        float lerpedPitch = lerp(m_RotationOffset.x, targetRotation.x, m_CameraUprightRecoverySpeed);
-        float lerpedYaw = lerp(m_RotationOffset.y, targetRotation.y, m_CameraUprightRecoverySpeed);
-        float lerpedRoll = lerp(m_RotationOffset.z, targetRotation.z, m_CameraUprightRecoverySpeed);
+        // After the recovery time 1% of the tilt is left, whatever the frame rate.
+        const float share = m_CameraUprightRecoveryTime > 0 ? 1.0f - std::pow(0.01f, deltaTime / 1000 / m_CameraUprightRecoveryTime) : 1.0f;
+
+        float lerpedPitch = lerp(m_RotationOffset.x, targetRotation.x, share);
+        float lerpedYaw = lerp(m_RotationOffset.y, targetRotation.y, share);
+        float lerpedRoll = lerp(m_RotationOffset.z, targetRotation.z, share);
 
         m_RotationOffset = QAngle(lerpedPitch, lerpedYaw, lerpedRoll);
 
@@ -1520,7 +1523,7 @@ void VR::ParseConfigFile()
     };
 
     parseOrDefault("SnapTurning", m_SnapTurning, true);
-    parseOrDefault("SnapTurnAngle", m_SnapTurnAngle, 45.0f);
+    parseOrDefault("SnapTurnAngle", m_SnapTurnAngle, 30.0f);
     parseOrDefault("TurnSpeed", m_TurnSpeed, 0.15f);
     parseOrDefault("LeftHanded", m_LeftHanded, false);
     parseOrDefault("WalkWithRightStick", m_WalkWithRightStick, false);
@@ -1540,8 +1543,8 @@ void VR::ParseConfigFile()
     parseXYZOrDefaultZero("ViewmodelPosCustomOffset", m_ViewmodelPosCustomOffset);
     parseXYZOrDefaultZero("ViewmodelAngCustomOffset", m_ViewmodelAngCustomOffset);
     parseOrDefault("PortallingDetectionDistanceThreshold", m_PortallingDetectionDistanceThreshold, 35);
-    parseOrDefault("ApplyPitchAndRollPortalRotationOffset", m_ApplyPitchAndRollPortalRotationOffset, false);
-    parseOrDefault("CameraUprightRecoverySpeed", m_CameraUprightRecoverySpeed, 0.2f);
+    parseOrDefault("ApplyPitchAndRollPortalRotationOffset", m_ApplyPitchAndRollPortalRotationOffset, true);
+    parseOrDefault("CameraUprightRecoveryTime", m_CameraUprightRecoveryTime, 0.25f);
     parseOrDefault("VignetteWalking", m_VignetteWalking, 0.0f);
     parseOrDefault("VignetteTurning", m_VignetteTurning, 0.8f);
     parseOrDefault("VignetteAfterPortal", m_VignetteAfterPortal, 1.0f);

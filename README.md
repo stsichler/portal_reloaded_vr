@@ -43,6 +43,7 @@ If the game is stuttering, try:
 * Steam Settings -> Shader Pre-Caching -> Allow background processing of Vulkan shaders
 
 If you feel sick, change in `VR\config.txt` (applies at once):
+* `ApplyPitchAndRollPortalRotationOffset=false`: the view stays upright when you pass through a portal.
 * `VignetteWalking=0.8`: darkens the edges of the view while you walk with the stick.
 * Keep `SnapTurning=true`; with `false`, `VignetteTurning` darkens the edges while you turn.
 

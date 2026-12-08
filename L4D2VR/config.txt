@@ -1,6 +1,6 @@
 TurnSpeed=0.15
 SnapTurning=true
-SnapTurnAngle=45.0
+SnapTurnAngle=30.0
 LeftHanded=false # true: the portal gun and its buttons in the left hand
 WalkWithRightStick=false # true: the right stick walks, the left one turns
 HeadOrientedWalking=false # true: the stick walks where you look, not where its controller points
@@ -20,8 +20,8 @@ ViewmodelAngCustomOffsetX=0.0
 ViewmodelAngCustomOffsetY=0.0
 ViewmodelAngCustomOffsetZ=0.0
 PortallingDetectionDistanceThreshold=35 # The distance threshold used to detect portalling
-ApplyPitchAndRollPortalRotationOffset=false # If `true`, the camera pitch/roll follows the exit portal's orientation when portalling
-CameraUprightRecoverySpeed=0.2 # If the above is `true`, this controls how quickly the camera turns back upright after portalling
+ApplyPitchAndRollPortalRotationOffset=true # If `true`, the camera pitch/roll follows the exit portal's orientation when portalling
+CameraUprightRecoveryTime=0.25 # If the above is `true`, the seconds until the camera is upright again after portalling. 0 = at once
 VignetteWalking=0 # Darkens the edge of the view against nausea when walking with the stick. 0 = off, 1 = black
 VignetteTurning=0.8 # The same when turning with the stick (only with SnapTurning=false). 0 = off, 1 = black
 VignetteAfterPortal=1 # The same while the camera turns back upright after portalling (see above). 0 = off, 1 = black

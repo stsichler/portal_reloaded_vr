@@ -161,6 +161,10 @@ void VR::CompleteConfigFile()
             }
         }
     };
+    // Defaults of Portal: Revolution VR (Stefan, 2026-12-08); CameraUprightRecoverySpeed is
+    // replaced by CameraUprightRecoveryTime, a stale line of it is ignored.
+    migrate("v0.2.0p1-reloaded.5", "SnapTurnAngle", "45.0");
+    migrate("v0.2.0p1-reloaded.5", "ApplyPitchAndRollPortalRotationOffset", "false");
     // The aim dot instead of the laser (Stefan, 2026-12-08), as in Portal: Revolution VR.
     migrate("v0.2.0p1-reloaded.5", "AimMode", "2");
 

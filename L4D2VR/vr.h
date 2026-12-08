@@ -199,7 +199,7 @@ public:
 
 	float m_TurnSpeed = 0.15;
 	bool m_SnapTurning = true;
-	float m_SnapTurnAngle = 45.0;
+	float m_SnapTurnAngle = 30.0;
 	bool m_LeftHanded = false;
 	bool m_WalkWithRightStick = false; // the right stick walks, the left one turns
 	bool m_HeadOrientedWalking = false; // the walk stick walks where the head looks, not its controller
@@ -214,8 +214,8 @@ public:
 	bool m_HudAlwaysVisible = false;
 	int m_AimMode = 1;
 	float m_PortallingDetectionDistanceThreshold = 35.f; // The distance threshold used to detect portalling
-	bool m_ApplyPitchAndRollPortalRotationOffset = false; // If `true`, the camera pitch/roll follows the exit portal's orientation when portalling
-	float m_CameraUprightRecoverySpeed = 0.2f; // If the above is `true`, this controls how quickly the camera turns back upright after portalling
+	bool m_ApplyPitchAndRollPortalRotationOffset = true; // If `true`, the camera pitch/roll follows the exit portal's orientation when portalling
+	float m_CameraUprightRecoveryTime = 0.25f; // If the above is `true`, the seconds until the camera is upright again after portalling, 0 = at once
 	float m_VignetteWalking = 0.0f; // 0 = off, 1 = black
 	float m_VignetteTurning = 0.8f; // 0 = off, 1 = black
 	float m_VignetteAfterPortal = 1.0f; // 0 = off, 1 = black
