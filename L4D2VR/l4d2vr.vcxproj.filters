@@ -854,6 +854,9 @@
     <ClCompile Include="roomscale.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="aim_dot.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="vr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

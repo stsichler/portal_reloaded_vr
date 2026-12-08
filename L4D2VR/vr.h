@@ -37,6 +37,7 @@ public:
 
 	vr::VROverlayHandle_t m_MainMenuHandle;
 	//vr::VROverlayHandle_t m_HUDHandle;
+	vr::VROverlayHandle_t m_AimDotHandle = vr::k_ulOverlayHandleInvalid; // AimMode 1 (aim_dot.cpp)
 
 	float m_HorizontalOffsetLeft;
 	float m_VerticalOffsetLeft;
@@ -227,6 +228,11 @@ public:
 	Vector GetRightControllerAbsPos(Vector eyePosition = {0, 0, 0});
 	Vector GetRecommendedViewmodelAbsPos(Vector eyePosition);
 	Vector GetAimStart(Vector eyePosition = {0, 0, 0});
+	Vector GetMuzzle(Vector eyePosition = {0, 0, 0});
+	// AimMode 1: a dot where the shot would land, as an overlay (aim_dot.cpp).
+	void CreateAimDot();
+	void UpdateAimDot(const Vector &viewOrigin);
+	void HideAimDot();
 	QAngle GetRecommendedViewmodelAbsAngle();
 	void UpdateHMDAngles();
 	void UpdateTracking();

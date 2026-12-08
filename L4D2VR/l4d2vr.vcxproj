@@ -656,6 +656,7 @@
     <ClCompile Include="hooks.cpp" />
     <ClCompile Include="portal_view.cpp" />
     <ClCompile Include="roomscale.cpp" />
+    <ClCompile Include="aim_dot.cpp" />
     <ClCompile Include="sdk\bitbuf.cpp" />
     <ClCompile Include="sdk\checksum_crc.cpp" />
     <ClCompile Include="sdk\newbitbuf.cpp" />

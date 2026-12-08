@@ -184,7 +184,8 @@ bool __fastcall Hooks::dCHudCrosshair_ShouldDraw(void* ecx, void* edx) {
 
 	m_VR->m_DrawCrosshair = shouldDraw;
 
-	return ((m_VR->m_AimMode == 1) ? shouldDraw : false);
+	// The game's crosshair never: AimMode 1 shows the aim dot overlay instead (aim_dot.cpp).
+	return false;
 }
 
 void __fastcall Hooks::dPrecache(void* ecx, void* edx) {
@@ -221,6 +222,7 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	if (m_Game->m_VguiSurface->IsCursorVisible())
 	{
 		Roomscale::Reset();
+		m_VR->HideAimDot();
 		return hkRenderView.fOriginal(ecx, setup, hudViewSetup, nClearFlags, whatToDraw);
 	}
 
@@ -275,6 +277,7 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	// Before the eyes are placed; the gun was placed earlier in the frame and follows the room.
 	if (Roomscale::Update(position))
 		PortalView::PlaceViewModelsAgain(m_VR);
+	m_VR->UpdateAimDot(m_VR->GetViewOrigin(position));
 
 	Vector hmdAngle = m_VR->GetViewAngle();
 	QAngle inGameAngle(hmdAngle.x, hmdAngle.y, hmdAngle.z);

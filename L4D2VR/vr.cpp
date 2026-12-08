@@ -101,6 +101,7 @@ VR::VR(Game *game)
     const vr::HmdVector2_t mouseScaleMenu = {m_RenderWidth, m_RenderHeight};
     m_Overlay->SetOverlayCurvature(m_MainMenuHandle, 0.15f);
     m_Overlay->SetOverlayMouseScale(m_MainMenuHandle, &mouseScaleMenu);
+    CreateAimDot();
 
     vr::VRCompositor()->SetTrackingSpace(m_SeatedMode 
         ? vr::TrackingUniverseSeated
@@ -275,6 +276,7 @@ void VR::SubmitVRTextures()
 
         if (!vr::VROverlay()->IsOverlayVisible(m_MainMenuHandle))
             RepositionOverlays();
+        HideAimDot();
 
         vr::VRTextureBounds_t bounds{ 0, 0, 1, 1 };
         if (m_Game->m_EngineClient->IsInGame())
@@ -937,16 +939,21 @@ Vector VR::GetRecommendedViewmodelAbsPos(Vector eyePosition)
 // controller, the laser ran from the muzzle at a slant to a point about 1.4 units off its barrel.
 Vector VR::GetAimStart(Vector eyePosition)
 {
+    const Vector controller = GetRightControllerAbsPos(eyePosition);
+    const Vector muzzle = GetMuzzle(eyePosition);
+    const Vector toMuzzle = muzzle - controller;
+    return muzzle - m_RightControllerForward * DotProduct(toMuzzle, m_RightControllerForward);
+}
+
+Vector VR::GetMuzzle(Vector eyePosition)
+{
     // Attachment "muzzle" of v_portalgun.mdl in portal2_dlc3 (Gistix' VR model), idle and firing,
     // model coordinates (x forward, y left, z up); its barrel runs along x there (within 0.1 deg).
     // Measured with dev-notes/portal_reloaded_vr/tools/gun_axis.py.
     const Vector muzzleInModel = { 25.19f, -0.14f, 2.24f };
 
-    const Vector controller = GetRightControllerAbsPos(eyePosition);
-    const Vector muzzle = GetRecommendedViewmodelAbsPos(eyePosition) + m_ViewmodelForward * muzzleInModel.x -
-                          m_ViewmodelRight * muzzleInModel.y + m_ViewmodelUp * muzzleInModel.z;
-    const Vector toMuzzle = muzzle - controller;
-    return muzzle - m_RightControllerForward * DotProduct(toMuzzle, m_RightControllerForward);
+    return GetRecommendedViewmodelAbsPos(eyePosition) + m_ViewmodelForward * muzzleInModel.x -
+           m_ViewmodelRight * muzzleInModel.y + m_ViewmodelUp * muzzleInModel.z;
 }
 
 QAngle VR::GetRecommendedViewmodelAbsAngle()
