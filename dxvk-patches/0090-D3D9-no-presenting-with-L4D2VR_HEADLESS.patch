@@ -1,20 +1,21 @@
-From 432591f0d9cdd10e5fbd3fc19cca8b7b1fac1d87 Mon Sep 17 00:00:00 2001
+From cc5cfa9c29c903894c03467be30e100976033c94 Mon Sep 17 00:00:00 2001
 From: Stefan Sichler <stsichler@web.de>
 Date: Tue, 8 Dec 2026 10:33:27 +0100
-Subject: [PATCH] D3D9: no presenting with L4D2VR_HEADLESS=1 (headless tests)
+Subject: [PATCH 2/2] D3D9: no presenting with L4D2VR_HEADLESS=1 (headless
+ tests)
 
 Renders as usual but never presents to the window. When the headless OpenVR
 runtime takes a screenshot, Present hands it the back buffer
 (HeadlessWindowShotWanted/HeadlessSaveWindowShot of openvr_api.dll).
 ---
- src/d3d9/d3d9_swapchain.cpp | 62 ++++++++++++++++++++++++++++++++++++-
- 1 file changed, 61 insertions(+), 1 deletion(-)
+ src/d3d9/d3d9_swapchain.cpp | 87 ++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 86 insertions(+), 1 deletion(-)
 
 diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
-index a1799117..8fafcadc 100644
+index a1799117..83799c3f 100644
 --- a/src/d3d9/d3d9_swapchain.cpp
 +++ b/src/d3d9/d3d9_swapchain.cpp
-@@ -16,6 +16,60 @@ namespace dxvk {
+@@ -16,6 +16,85 @@ namespace dxvk {
    };
  
  
@@ -28,7 +29,7 @@ index a1799117..8fafcadc 100644
 +
 +  // What the window would show: when the headless OpenVR runtime (openvr_api.dll) takes a
 +  // screenshot, it gets the back buffer too (HeadlessSaveWindowShot, saved as NAME_window.png).
-+  static void HeadlessWindowShot(IDirect3DSwapChain9* swapchain, IDirect3DDevice9* device) {
++  static void HeadlessWindowShot(IDirect3DSwapChain9* swapchain, IDirect3DDevice9* device, const RECT* sourceRect, HWND window) {
 +    using tWanted = int (*)();
 +    using tSave = void (*)(const uint8_t* bgra, uint32_t width, uint32_t height, uint32_t pitch, const char* error);
 +    static tWanted wanted = nullptr;
@@ -67,7 +68,32 @@ index a1799117..8fafcadc 100644
 +     || FAILED(device->GetRenderTargetData(source.ptr(), copy.ptr()))
 +     || FAILED(copy->LockRect(&locked, nullptr, D3DLOCK_READONLY)))
 +      return save(nullptr, 0, 0, 0, "can't read the back buffer");
-+    save(static_cast<const uint8_t*>(locked.pBits), desc.Width, desc.Height, uint32_t(locked.Pitch), nullptr);
++    // Only the part the window shows (Present's source rectangle).
++    RECT part = { 0, 0, LONG(desc.Width), LONG(desc.Height) };
++    if (sourceRect) {
++      part.left = std::clamp<LONG>(sourceRect->left, 0, part.right);
++      part.top = std::clamp<LONG>(sourceRect->top, 0, part.bottom);
++      part.right = std::clamp<LONG>(sourceRect->right, part.left, part.right);
++      part.bottom = std::clamp<LONG>(sourceRect->bottom, part.top, part.bottom);
++    }
++    const uint8_t* bits = static_cast<const uint8_t*>(locked.pBits) + part.top * locked.Pitch + part.left * 4;
++    const uint32_t partWidth = uint32_t(part.right - part.left), partHeight = uint32_t(part.bottom - part.top);
++
++    // Scaled to the window's client area, as the presenter would (nearest pixel).
++    RECT client = { };
++    if (window && ::GetClientRect(window, &client) && client.right > 0 && client.bottom > 0
++     && (uint32_t(client.right) != partWidth || uint32_t(client.bottom) != partHeight) && partWidth && partHeight) {
++      const uint32_t width = uint32_t(client.right), height = uint32_t(client.bottom);
++      std::vector<uint8_t> scaled(size_t(width) * height * 4);
++      for (uint32_t y = 0; y < height; y++) {
++        const uint8_t* row = bits + size_t(y * partHeight / height) * locked.Pitch;
++        for (uint32_t x = 0; x < width; x++)
++          std::memcpy(&scaled[(size_t(y) * width + x) * 4], row + size_t(x * partWidth / width) * 4, 4);
++      }
++      save(scaled.data(), width, height, width * 4, nullptr);
++    }
++    else
++      save(bits, partWidth, partHeight, uint32_t(locked.Pitch), nullptr);
 +    copy->UnlockRect();
 +  }
 +
@@ -75,7 +101,7 @@ index a1799117..8fafcadc 100644
    static dxvk::recursive_mutex g_windowProcMapMutex;
    static std::unordered_map<HWND, D3D9WindowData> g_windowProcMap;
  
-@@ -199,7 +253,7 @@ namespace dxvk {
+@@ -199,7 +278,7 @@ namespace dxvk {
      m_window = m_presentParams.hDeviceWindow;
  
      UpdatePresentRegion(nullptr, nullptr);
@@ -84,12 +110,12 @@ index a1799117..8fafcadc 100644
        CreatePresenter();
  
      CreateBackBuffers(m_presentParams.BackBufferCount);
-@@ -252,6 +306,12 @@ namespace dxvk {
+@@ -252,6 +331,12 @@ namespace dxvk {
            DWORD    dwFlags) {
      D3D9DeviceLock lock = m_parent->LockDevice();
  
 +    if (IsHeadless()) {
-+      HeadlessWindowShot(this, m_parent);
++      HeadlessWindowShot(this, m_parent, pSourceRect, hDestWindowOverride ? hDestWindowOverride : m_window);
 +      m_parent->Flush();
 +      return D3D_OK;
 +    }
