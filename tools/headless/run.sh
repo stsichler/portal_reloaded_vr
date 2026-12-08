@@ -25,6 +25,9 @@ PORT=${L4D2VR_HEADLESS_PORT:-29540}
 NETCON_PORT=${NETCON_PORT:-29541}
 STATE=$GAME/headless
 LOG=$STATE/run.log
+# Own Proton prefix: the game asks the registry there whether Steam Cloud is on for it, and the
+# tests say no. Players' and Stefan's prefix (compatdata/1255980) stays untouched.
+PREFIX=$STEAM/steamapps/compatdata/$APPID-headless
 
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
@@ -55,17 +58,11 @@ start() {
         setsid Xvfb "$DISPLAY_NUM" -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &
         sleep 1
     fi
-    mkdir -p "$STATE"
-    rm -f "$GAME/openvr_headless.log"
-    (
-        cd "$GAME"
-        export DISPLAY=$DISPLAY_NUM L4D2VR_HEADLESS=1 L4D2VR_HEADLESS_PORT=$PORT
-        export WINEDLLOVERRIDES="d3d9=n,b;openvr_api=n"
-        export STEAM_COMPAT_CLIENT_INSTALL_PATH=$STEAM STEAM_COMPAT_DATA_PATH=$STEAM/steamapps/compatdata/$APPID
-        export STEAM_COMPAT_INSTALL_PATH=$GAME SteamAppId=$APPID SteamGameId=$APPID
-        exec setsid "$RUNTIME/_v2-entry-point" --verb=waitforexitandrun -- "$PROTON/proton" waitforexitandrun \
-            "$GAME/portal2.exe" +r_hunkalloclightmaps 0 -novid -nosound -netconport "$NETCON_PORT" "$@"
-    ) >"$LOG" 2>&1 &
+    mkdir -p "$STATE" "$PREFIX"
+    rm -f "$GAME/openvr_headless.log" "$GAME/portalreloaded/console.log"
+    printf 'Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Valve\\Steam\\Apps\\%s]\r\n"Cloud"=dword:00000000\r\n' \
+        "$APPID" >"$STATE/nocloud.reg"
+    setsid "$0" _launch "$@" >"$LOG" 2>&1 &
     echo $! >"$STATE/pid"
     for _ in $(seq 120); do
         if port_open "$PORT"; then
@@ -78,6 +75,18 @@ start() {
         sleep 1
     done
     echo "no control connection after 120 s, see $LOG and: run.sh log"; exit 1
+}
+
+# In a session of its own (start), so that stop ends Proton and the game together.
+launch() {
+    cd "$GAME"
+    export DISPLAY=$DISPLAY_NUM L4D2VR_HEADLESS=1 L4D2VR_HEADLESS_PORT=$PORT
+    export WINEDLLOVERRIDES="d3d9=n,b;openvr_api=n"
+    export STEAM_COMPAT_CLIENT_INSTALL_PATH=$STEAM STEAM_COMPAT_DATA_PATH=$PREFIX
+    export STEAM_COMPAT_INSTALL_PATH=$GAME SteamAppId=$APPID SteamGameId=$APPID
+    proton() { "$RUNTIME/_v2-entry-point" --verb=waitforexitandrun -- "$PROTON/proton" waitforexitandrun "$@"; }
+    proton regedit /S "$STATE/nocloud.reg"
+    proton "$GAME/portal2.exe" +r_hunkalloclightmaps 0 -novid -nosound -condebug -netconport "$NETCON_PORT" "$@"
 }
 
 stop() {
@@ -103,6 +112,7 @@ screen() {
 log() {
     echo "== $GAME/l4d2vr_debug.log"; tail -n 40 "$GAME/l4d2vr_debug.log" 2>/dev/null || true
     echo "== $GAME/openvr_headless.log"; tail -n 40 "$GAME/openvr_headless.log" 2>/dev/null || true
+    echo "== $GAME/portalreloaded/console.log"; tail -n 40 "$GAME/portalreloaded/console.log" 2>/dev/null || true
 }
 
 cmd=${1:-}
@@ -110,6 +120,7 @@ shift || true
 case $cmd in
     install) install "$@" ;;
     start) start "$@" ;;
+    _launch) launch "$@" ;;
     stop) stop ;;
     log) log ;;
     screen) screen "$@" ;;

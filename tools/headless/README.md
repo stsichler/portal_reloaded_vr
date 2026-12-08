@@ -4,6 +4,8 @@ Builds the mod on Linux and runs Portal Reloaded with it under Proton, without h
 
 **Normal play is unaffected.** The headless OpenVR runtime (`bin\openvr_api.dll`) and the dxvk patch only act with `L4D2VR_HEADLESS=1`, which only `run.sh start` sets. Started from Steam, the game uses SteamVR (`bin\openvr_api_real.dll`) and presents as usual.
 
+**Nothing goes to Steam Cloud.** Tests run in a Proton prefix of their own (`compatdata/1255980-headless`) where Steam Cloud is off for the game (`cl_cloud_settings 0`). Steam must still be running: without it the game stops at a "Steam is not running" box.
+
 ## Setup (once)
 
 - [msvc-wine](https://github.com/mstorsjo/msvc-wine) with VS 17 for x86 in `~/opt/msvc`: `vsdownload.py --accept-license --major 17 --architecture x86 --dest ~/opt/msvc`, then `install.sh ~/opt/msvc` (needs `msitools`).
