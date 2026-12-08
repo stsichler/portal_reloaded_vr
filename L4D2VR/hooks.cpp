@@ -7,6 +7,7 @@
 #include "offsets.h"
 #include "portal_view.h"
 #include "roomscale.h"
+#include "rumble.h"
 #include <iostream>
 
 Hooks::Hooks(Game *game)
@@ -23,6 +24,7 @@ Hooks::Hooks(Game *game)
 	m_PushedHud = true;
 
 	initSourceHooks();
+	Rumble::Install();
 
 	//hkGetRenderTarget.enableHook();
 	hkCalcViewModelView.enableHook();

@@ -156,6 +156,9 @@ int VR::SetActionManifest(const char *fileName)
         }
     }
 
+    m_Input->GetActionHandle("/actions/base/out/vibration_left", &m_ActionVibrationLeft);
+    m_Input->GetActionHandle("/actions/base/out/vibration_right", &m_ActionVibrationRight);
+
     m_ActiveActionSets[1] = {};
     m_Input->GetActionSetHandle("/actions/base", &m_ActiveActionSets[1].ulActionSet);
     m_ActiveSet = -1;
@@ -259,6 +262,7 @@ void VR::Update()
     } else {
         ProcessInput();
     }
+    UpdateRumble();
 }
 
 void VR::CreateVRTextures()
@@ -1545,6 +1549,8 @@ void VR::ParseConfigFile()
     parseOrDefault("PortallingDetectionDistanceThreshold", m_PortallingDetectionDistanceThreshold, 35);
     parseOrDefault("ApplyPitchAndRollPortalRotationOffset", m_ApplyPitchAndRollPortalRotationOffset, true);
     parseOrDefault("CameraUprightRecoveryTime", m_CameraUprightRecoveryTime, 0.25f);
+    parseOrDefault("ForceFeedback", m_ForceFeedback, true);
+    parseOrDefault("ForceFeedbackPortalGun", m_ForceFeedbackPortalGun, 0.5f);
     parseOrDefault("VignetteWalking", m_VignetteWalking, 0.0f);
     parseOrDefault("VignetteTurning", m_VignetteTurning, 0.8f);
     parseOrDefault("VignetteAfterPortal", m_VignetteAfterPortal, 1.0f);

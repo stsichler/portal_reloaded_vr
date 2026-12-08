@@ -143,6 +143,10 @@ public:
 	bool m_DrawCrosshair = false;
 	TextureID m_CreatingTextureID = Texture_None;
 
+	// /actions/base/out/vibration_left/right, bound to the physical hands
+	vr::VRActionHandle_t m_ActionVibrationLeft = vr::k_ulInvalidActionHandle;
+	vr::VRActionHandle_t m_ActionVibrationRight = vr::k_ulInvalidActionHandle;
+
 	bool m_PressedTurn = false;
 	float m_SmoothTurnRate = 0; // degrees per second the stick turns right now (vignette)
 	bool m_PushingThumbstick = false;
@@ -217,6 +221,8 @@ public:
 	float m_PortallingDetectionDistanceThreshold = 35.f; // The distance threshold used to detect portalling
 	bool m_ApplyPitchAndRollPortalRotationOffset = true; // If `true`, the camera pitch/roll follows the exit portal's orientation when portalling
 	float m_CameraUprightRecoveryTime = 0.25f; // If the above is `true`, the seconds until the camera is upright again after portalling, 0 = at once
+	bool m_ForceFeedback = true; // the controllers vibrate with the game's rumble (rumble.cpp)
+	float m_ForceFeedbackPortalGun = 0.5f; // scale of the portal gun hand's vibration, 0..1
 	float m_VignetteWalking = 0.0f; // 0 = off, 1 = black
 	float m_VignetteTurning = 0.8f; // 0 = off, 1 = black
 	float m_VignetteAfterPortal = 1.0f; // 0 = off, 1 = black
@@ -263,6 +269,8 @@ public:
 	void CreateAimDot();
 	void UpdateAimDot(const Vector &viewOrigin);
 	void HideAimDot();
+	// The game's rumble in the controllers, once per frame (rumble.cpp).
+	void UpdateRumble();
 	// Comfort vignette (vignette.cpp); UpdateVignette once per game frame.
 	void CreateVignette();
 	void DrawVignette(float clearAngle);

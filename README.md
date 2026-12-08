@@ -21,7 +21,7 @@ This game contains flashing lights and fast motion sequences.
 * ~~Initial player height is wrong and must be manually adapted~~
 * ~~Lighting effects of portal gun are misplaced~~
 * ~~Time portals can be placed when it should not be possible at all~~
-* Use the game's own haptic feedback
+* ~~Use the game's own haptic feedback~~
 * ~~In-game UI and pause menu are broken~~
 * ~~6DoF and Roomscale needs to be reimplemented~~
 

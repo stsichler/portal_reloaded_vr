@@ -22,6 +22,8 @@ ViewmodelAngCustomOffsetZ=0.0
 PortallingDetectionDistanceThreshold=35 # The distance threshold used to detect portalling
 ApplyPitchAndRollPortalRotationOffset=true # If `true`, the camera pitch/roll follows the exit portal's orientation when portalling
 CameraUprightRecoveryTime=0.25 # If the above is `true`, the seconds until the camera is upright again after portalling. 0 = at once
+ForceFeedback=true # true: the controllers vibrate with the game's rumble (portal gun, damage)
+ForceFeedbackPortalGun=0.5 # Vibration of the portal gun hand (shots). 0 = off, 1 = as strong as the game's
 VignetteWalking=0 # Darkens the edge of the view against nausea when walking with the stick. 0 = off, 1 = black
 VignetteTurning=0.8 # The same when turning with the stick (only with SnapTurning=false). 0 = off, 1 = black
 VignetteAfterPortal=1 # The same while the camera turns back upright after portalling (see above). 0 = off, 1 = black
