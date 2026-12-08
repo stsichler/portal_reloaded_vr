@@ -499,6 +499,7 @@
     <ClInclude Include="roomscale.h" />
     <ClInclude Include="rumble.h" />
     <ClInclude Include="vtables.h" />
+    <ClInclude Include="convars.h" />
     <ClInclude Include="log.h" />
     <ClInclude Include="offsets.h" />
     <ClInclude Include="sdk\bitbuf.h" />
@@ -663,6 +664,7 @@
     <ClCompile Include="rumble.cpp" />
     <ClCompile Include="vtables.cpp" />
     <ClCompile Include="window_view.cpp" />
+    <ClCompile Include="convars.cpp" />
     <ClCompile Include="sdk\bitbuf.cpp" />
     <ClCompile Include="sdk\checksum_crc.cpp" />
     <ClCompile Include="sdk\newbitbuf.cpp" />

@@ -4,6 +4,7 @@
 #include "game.h"
 #include "hooks.h"
 #include "trace.h"
+#include "convars.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -238,6 +239,7 @@ void VR::Update()
 {
     if (!m_IsInitialized || !m_Game->m_Initialized)
         return;
+    ConVars::Sync(*this);
 
     
 
