@@ -6,8 +6,8 @@
 </div>
 
 # Portal Reloaded VR Mod
-### ~~Use this mod at your own risk of getting VAC banned. Use the -insecure launch option to help protect yourself.~~
-### Apparently Portal Reloaded doesn't have VAC, but just to be safe you should still run the game with the `insecure` flag.
+Portal Reloaded doesn't seem to have VAC; to be safe, the mod starts the game with `-insecure` itself. No launch options needed.
+
 This game contains flashing lights and fast motion sequences.
 
 ## Things that work
