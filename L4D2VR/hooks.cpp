@@ -8,7 +8,37 @@
 #include "portal_view.h"
 #include "roomscale.h"
 #include "rumble.h"
+#include "vtables.h"
 #include <iostream>
+
+namespace
+{
+    // CModAppSystemGroup (engine.dll, vtable rva 0x392b6c, 11 entries; [0] Create uses
+    // "CModAppSystemGroup::Create() - Start"). [8] is a jmp (rva 0x224c90) to
+    // CAppSystemGroup::Shutdown, rva 0x224770: 56 8B F1 89 35 ? ? ? ? 8B 46 60 57 83 F8 04. Run
+    // (rva 0x2251a0) calls it directly after [3] Main, when the main loop has ended, so the
+    // function itself is hooked, for the mod's group only (other groups share it).
+    constexpr int kModAppSystemGroup_VTableLength = 11, kModAppSystemGroup_Shutdown = 8;
+    void **g_ModAppSystemGroupVTable = nullptr;
+    using tAppSystemGroupShutdown = void(__thiscall *)(void *thisptr);
+    tAppSystemGroupShutdown oAppSystemGroupShutdown = nullptr;
+
+    void __fastcall hkAppSystemGroupShutdown(void *thisptr, void *)
+    {
+        if (*static_cast<void ***>(thisptr) == g_ModAppSystemGroupVTable && Hooks::m_VR)
+            Hooks::m_VR->Shutdown();
+        oAppSystemGroupShutdown(thisptr);
+    }
+
+    void InstallShutdownHook()
+    {
+        g_ModAppSystemGroupVTable = VTables::FindChecked("engine.dll", "CModAppSystemGroup", kModAppSystemGroup_VTableLength);
+        void *shutdown = g_ModAppSystemGroupVTable ? VTables::FollowJump(g_ModAppSystemGroupVTable[kModAppSystemGroup_Shutdown]) : nullptr;
+        if (!shutdown || MH_CreateHook(shutdown, reinterpret_cast<void *>(&hkAppSystemGroupShutdown), reinterpret_cast<void **>(&oAppSystemGroupShutdown)) != MH_OK
+            || MH_EnableHook(shutdown) != MH_OK)
+            std::cout << "[Hooks] CAppSystemGroup Shutdown not hooked: SteamVR shows the last frame until the game has quit\n";
+    }
+}
 
 Hooks::Hooks(Game *game)
 {
@@ -25,6 +55,7 @@ Hooks::Hooks(Game *game)
 
 	initSourceHooks();
 	Rumble::Install();
+	InstallShutdownHook();
 
 	//hkGetRenderTarget.enableHook();
 	hkCalcViewModelView.enableHook();

@@ -9,6 +9,7 @@
 #include "log.h"
 #include "sigscanner.h"
 #include "vr.h"
+#include "vtables.h"
 #include "MinHook.h"
 #include <Windows.h>
 #include <intrin.h>
@@ -40,8 +41,13 @@ namespace
     const char *const kEffectsAddress = "F3 0F 11 04 24 56 B9 ? ? ? ? E8 ? ? ? ? 5E 5D C3";
     constexpr int kEffectsAddress_Rva = 0xbe5e0, kEffectsAddress_Operand = 7;
 
-    constexpr int kInput_ControllerMode = 15; // bool (int user)
-    constexpr int kInputSystem_SetRumble = 26; // void (float left, float right, int user)
+    // The global input is a C_Paint_Input (client.dll, derived from CInput; vtable rva 0x7b0d3c,
+    // 66 entries). [15] bool (int user), CInput's, rva 0x151060:
+    // 55 8B EC 8B 45 08 56 8B F1 83 F8 FF 75 10 (user -1: asks the engine for the active one).
+    constexpr int kInput_VTableLength = 66, kInput_ControllerMode = 15;
+    // CInputSystem (inputsystem.dll, vtable rva 0x17384, 66 entries) [26] SetRumble(left, right,
+    // user), rva 0x1610: 55 8B EC 80 B9 7D 36 00 00 00 F3 0F 10 45 0C. [27] is StopRumble(user).
+    constexpr int kInputSystem_VTableLength = 66, kInputSystem_SetRumble = 26;
 
     // g_RumbleEffects: per user 0x3c bytes, 3 channels of 0x14: +4 effect index, +0xc active.
     constexpr int kRumble_UserSize = 0x3c, kRumble_Channels = 3, kRumble_ChannelSize = 0x14;
@@ -145,7 +151,11 @@ void Rumble::Install()
     // Both checks ask the same object: the global input (CInput), its address after 8B 0D.
     const auto globalOf = [](const uint8_t *check) { return check ? *reinterpret_cast<void *const *const *>(check + 2) : nullptr; };
     void *const *input = globalOf(startCheck);
-    if (!startCheck || !updateCheck || !effectsAddress || !inputSystem || !input || !*input || globalOf(updateCheck) != input)
+    void **inputVTable = VTables::FindChecked("client.dll", "C_Paint_Input", kInput_VTableLength);
+    void **inputSystemVTable = VTables::FindChecked("inputsystem.dll", "CInputSystem", kInputSystem_VTableLength);
+    if (!startCheck || !updateCheck || !effectsAddress || !inputSystem || !input || !*input || globalOf(updateCheck) != input
+        || !inputVTable || *static_cast<void **const *>(*input) != inputVTable
+        || !inputSystemVTable || *static_cast<void ***>(inputSystem) != inputSystemVTable)
     {
         std::cout << "[Hooks] rumble not found (other game version?): no rumble in the VR controllers\n";
         return;
@@ -153,8 +163,6 @@ void Rumble::Install()
     g_StartCheckReturn = startCheck + kStartCheck_Return;
     g_UpdateCheckReturn = updateCheck + kUpdateCheck_Return;
     g_RumbleEffects = *reinterpret_cast<const uint8_t *const *>(effectsAddress + kEffectsAddress_Operand);
-    void **inputVTable = *static_cast<void **const *>(*input);
-    void **inputSystemVTable = *reinterpret_cast<void ***>(inputSystem);
     Hook("Rumble SetRumble", inputSystemVTable[kInputSystem_SetRumble], reinterpret_cast<void *>(&hkSetRumble), reinterpret_cast<void **>(&oSetRumble));
     Hook("Rumble CInput ControllerMode", inputVTable[kInput_ControllerMode], reinterpret_cast<void *>(&hkControllerMode), reinterpret_cast<void **>(&oControllerMode));
 }

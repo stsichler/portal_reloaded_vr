@@ -221,6 +221,19 @@ void VR::SetScreenSizeOverride(bool bState) {
     }
 }
 
+// Without this SteamVR keeps showing the last frame and the overlays until the process is gone,
+// which takes seconds. Update does nothing afterwards (m_IsInitialized). From Portal: Revolution
+// VR (ce8d8fd).
+void VR::Shutdown()
+{
+    if (!m_IsInitialized || !m_System)
+        return;
+    m_IsInitialized = false;
+    m_IsVREnabled = false;
+    vr::VR_Shutdown();
+    std::cout << "[VR] game quits, VR connection ended\n";
+}
+
 void VR::Update()
 {
     if (!m_IsInitialized || !m_Game->m_Initialized)

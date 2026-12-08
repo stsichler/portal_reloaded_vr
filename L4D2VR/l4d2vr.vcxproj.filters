@@ -33,6 +33,12 @@
     <ClInclude Include="roomscale.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="rumble.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="vtables.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="log.h">
       <Filter>Source Files</Filter>
     </ClInclude>
@@ -861,6 +867,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="rumble.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="vtables.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="vr.cpp">

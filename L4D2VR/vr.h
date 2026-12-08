@@ -242,6 +242,8 @@ public:
 	int SetActionManifest(const char *fileName);
 	void InstallApplicationManifest(const char *fileName);
 	void Update();
+	// The game is quitting, its main loop has ended: the VR connection ends (main thread).
+	void Shutdown();
 	void SetScreenSizeOverride(bool bState);
 	void CreateVRTextures();
 	void SubmitVRTextures();

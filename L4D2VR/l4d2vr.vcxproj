@@ -497,6 +497,8 @@
     <ClInclude Include="hooks.h" />
     <ClInclude Include="portal_view.h" />
     <ClInclude Include="roomscale.h" />
+    <ClInclude Include="rumble.h" />
+    <ClInclude Include="vtables.h" />
     <ClInclude Include="log.h" />
     <ClInclude Include="offsets.h" />
     <ClInclude Include="sdk\bitbuf.h" />
@@ -659,6 +661,7 @@
     <ClCompile Include="aim_dot.cpp" />
     <ClCompile Include="vignette.cpp" />
     <ClCompile Include="rumble.cpp" />
+    <ClCompile Include="vtables.cpp" />
     <ClCompile Include="sdk\bitbuf.cpp" />
     <ClCompile Include="sdk\checksum_crc.cpp" />
     <ClCompile Include="sdk\newbitbuf.cpp" />
