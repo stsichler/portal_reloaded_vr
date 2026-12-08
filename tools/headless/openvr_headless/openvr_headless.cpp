@@ -1,0 +1,1126 @@
+// Headless OpenVR runtime: an openvr_api.dll that stands in for SteamVR in automated tests.
+//
+// The mod (and dxvk) reach OpenVR only through the exports of openvr_api.dll. This one hands out
+// its own IVRSystem, IVRCompositor, IVRInput, IVROverlay ... (stubs.h, generated from openvr.h):
+// a headset and two controllers whose poses and buttons come from a TCP control connection on
+// 127.0.0.1, and a compositor that saves the submitted eye textures as PNG on request. No headset,
+// no SteamVR. Only with L4D2VR_HEADLESS=1; otherwise it passes every call on to the real OpenVR
+// (openvr_api_real.dll next to it). Protocol and usage: tools/headless/README.md.
+#define VR_API_EXPORT
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+
+#define VK_NO_PROTOTYPES
+#include "vulkan/vulkan.h"
+#include "stubs.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <set>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace vr;
+
+namespace
+{
+    // ---------------------------------------------------------------- log
+
+    std::mutex g_LogMutex;
+
+    void Log(const char *format, ...)
+    {
+        std::lock_guard<std::mutex> lock(g_LogMutex);
+        static FILE *file = fopen("openvr_headless.log", "w");
+        if (!file)
+            return;
+        va_list args;
+        va_start(args, format);
+        vfprintf(file, format, args);
+        va_end(args);
+        fputc('\n', file);
+        fflush(file);
+    }
+
+    // ---------------------------------------------------------------- state
+
+    struct Pose
+    {
+        float position[3];
+        float angles[3]; // pitch, yaw, roll in degrees
+    };
+
+    constexpr TrackedDeviceIndex_t kLeftHand = 1;
+    constexpr TrackedDeviceIndex_t kRightHand = 2;
+    constexpr uint32_t kDevices = 3;
+
+    std::mutex g_Mutex;
+    std::condition_variable g_Changed;
+    Pose g_Poses[kDevices] = {
+        { { 0.0f, 1.6f, 0.0f }, { 0, 0, 0 } },
+        { { -0.2f, 1.3f, -0.3f }, { 0, 0, 0 } },
+        { { 0.2f, 1.3f, -0.3f }, { 0, 0, 0 } },
+    };
+    uint64_t g_Frame = 0;
+    float g_FrameRate = 90.0f;
+    uint32_t g_RenderWidth = 1832, g_RenderHeight = 1920;
+    ETrackingUniverseOrigin g_TrackingSpace = TrackingUniverseStanding;
+
+    // Actions: name -> handle, and the values set by the control connection.
+    std::map<std::string, VRActionHandle_t> g_ActionHandles;
+    std::map<VRActionHandle_t, std::string> g_ActionNames;
+    std::map<std::string, bool> g_Buttons;            // lower case name -> pressed
+    std::map<std::string, std::pair<float, float>> g_Axes;
+    std::map<VRActionHandle_t, bool> g_ButtonNow, g_ButtonBefore;
+    std::map<std::string, uint64_t> g_PathHandles;
+
+    // Overlays
+    struct Overlay
+    {
+        std::string key;
+        bool visible = false;
+        Texture_t texture{};
+        bool hasTexture = false;
+    };
+    std::map<VROverlayHandle_t, Overlay> g_Overlays;
+
+    // Screenshot request: the next submitted eyes (and visible overlays) are saved.
+    struct Screenshot
+    {
+        bool pending = false;
+        std::string name;
+        int scale = 2;
+        std::vector<std::string> files;
+        std::vector<std::string> errors;
+        bool eyeDone[2] = { false, false };
+    } g_Shot;
+
+    std::string Lower(std::string s)
+    {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)tolower(c); });
+        return s;
+    }
+
+    // An action matches a name given by the control connection if the name is its full path or
+    // its last part ("Jump" for /actions/main/in/Jump), ignoring case.
+    bool Matches(const std::string &action, const std::string &name)
+    {
+        const std::string a = Lower(action), n = Lower(name);
+        if (a == n)
+            return true;
+        return a.size() > n.size() && a.compare(a.size() - n.size(), n.size(), n) == 0 && a[a.size() - n.size() - 1] == '/';
+    }
+
+    template <typename T> bool Lookup(const std::map<std::string, T> &values, const std::string &action, T &out)
+    {
+        for (const auto &entry : values)
+            if (Matches(action, entry.first))
+            {
+                out = entry.second;
+                return true;
+            }
+        return false;
+    }
+
+    HmdMatrix34_t PoseMatrix(const Pose &pose)
+    {
+        const float d = 3.14159265358979f / 180.0f;
+        const float cp = cosf(pose.angles[0] * d), sp = sinf(pose.angles[0] * d);
+        const float cy = cosf(pose.angles[1] * d), sy = sinf(pose.angles[1] * d);
+        const float cr = cosf(pose.angles[2] * d), sr = sinf(pose.angles[2] * d);
+        // R = Ry(yaw) * Rx(pitch) * Rz(roll); OpenVR: +Y up, -Z forward, yaw left, pitch up.
+        const float ry[3][3] = { { cy, 0, sy }, { 0, 1, 0 }, { -sy, 0, cy } };
+        const float rx[3][3] = { { 1, 0, 0 }, { 0, cp, -sp }, { 0, sp, cp } };
+        const float rz[3][3] = { { cr, -sr, 0 }, { sr, cr, 0 }, { 0, 0, 1 } };
+        float ryx[3][3], r[3][3];
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j)
+                ryx[i][j] = ry[i][0] * rx[0][j] + ry[i][1] * rx[1][j] + ry[i][2] * rx[2][j];
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j)
+                r[i][j] = ryx[i][0] * rz[0][j] + ryx[i][1] * rz[1][j] + ryx[i][2] * rz[2][j];
+        HmdMatrix34_t m{};
+        for (int i = 0; i < 3; ++i)
+        {
+            for (int j = 0; j < 3; ++j)
+                m.m[i][j] = r[i][j];
+            m.m[i][3] = pose.position[i];
+        }
+        return m;
+    }
+
+    void FillPoses(TrackedDevicePose_t *poses, uint32_t count)
+    {
+        std::lock_guard<std::mutex> lock(g_Mutex);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            poses[i] = {};
+            if (i >= kDevices)
+                continue;
+            poses[i].mDeviceToAbsoluteTracking = PoseMatrix(g_Poses[i]);
+            poses[i].eTrackingResult = TrackingResult_Running_OK;
+            poses[i].bPoseIsValid = true;
+            poses[i].bDeviceIsConnected = true;
+        }
+    }
+
+    // ---------------------------------------------------------------- PNG
+
+    uint32_t Crc(const uint8_t *data, size_t size, uint32_t crc = 0)
+    {
+        static uint32_t table[256];
+        static bool init = false;
+        if (!init)
+        {
+            for (uint32_t n = 0; n < 256; ++n)
+            {
+                uint32_t c = n;
+                for (int k = 0; k < 8; ++k)
+                    c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                table[n] = c;
+            }
+            init = true;
+        }
+        crc = ~crc;
+        for (size_t i = 0; i < size; ++i)
+            crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+        return ~crc;
+    }
+
+    void Put32(std::vector<uint8_t> &out, uint32_t v)
+    {
+        for (int s = 24; s >= 0; s -= 8)
+            out.push_back((uint8_t)(v >> s));
+    }
+
+    void Chunk(std::vector<uint8_t> &png, const char *type, const std::vector<uint8_t> &data)
+    {
+        Put32(png, (uint32_t)data.size());
+        std::vector<uint8_t> body(type, type + 4);
+        body.insert(body.end(), data.begin(), data.end());
+        png.insert(png.end(), body.begin(), body.end());
+        Put32(png, Crc(body.data(), body.size()));
+    }
+
+    // RGB, 8 bit, zlib with stored (uncompressed) blocks: no dependencies.
+    bool WritePng(const std::string &path, const std::vector<uint8_t> &rgb, uint32_t width, uint32_t height)
+    {
+        std::vector<uint8_t> raw;
+        raw.reserve((size_t)(width * 3 + 1) * height);
+        for (uint32_t y = 0; y < height; ++y)
+        {
+            raw.push_back(0);
+            raw.insert(raw.end(), rgb.begin() + (size_t)y * width * 3, rgb.begin() + (size_t)(y + 1) * width * 3);
+        }
+        std::vector<uint8_t> z = { 0x78, 0x01 };
+        uint32_t a = 1, b = 0;
+        for (uint8_t v : raw)
+        {
+            a = (a + v) % 65521;
+            b = (b + a) % 65521;
+        }
+        for (size_t pos = 0; pos < raw.size() || raw.empty();)
+        {
+            const size_t len = std::min<size_t>(65535, raw.size() - pos);
+            const bool last = pos + len == raw.size();
+            z.push_back(last ? 1 : 0);
+            z.push_back((uint8_t)len);
+            z.push_back((uint8_t)(len >> 8));
+            z.push_back((uint8_t)~len);
+            z.push_back((uint8_t)(~len >> 8));
+            z.insert(z.end(), raw.begin() + pos, raw.begin() + pos + len);
+            pos += len;
+            if (last)
+                break;
+        }
+        Put32(z, (b << 16) | a);
+
+        std::vector<uint8_t> png = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
+        std::vector<uint8_t> header;
+        Put32(header, width);
+        Put32(header, height);
+        header.insert(header.end(), { 8, 2, 0, 0, 0 });
+        Chunk(png, "IHDR", header);
+        Chunk(png, "IDAT", z);
+        Chunk(png, "IEND", {});
+
+        FILE *file = fopen(path.c_str(), "wb");
+        if (!file)
+            return false;
+        const bool ok = fwrite(png.data(), 1, png.size(), file) == png.size();
+        fclose(file);
+        return ok;
+    }
+
+    // ---------------------------------------------------------------- Vulkan readback
+
+    // Copies a submitted Vulkan texture into host memory on the queue the application passed,
+    // as the real runtime does in Submit. The image is read in its current layout (GENERAL).
+    std::string ReadVulkanTexture(const VRVulkanTextureData_t &tex, std::vector<uint8_t> &rgb, uint32_t &width, uint32_t &height, int scale)
+    {
+        static HMODULE vulkan = LoadLibraryA("vulkan-1.dll");
+        if (!vulkan)
+            return "vulkan-1.dll not loaded";
+        auto gipa = (PFN_vkGetInstanceProcAddr)GetProcAddress(vulkan, "vkGetInstanceProcAddr");
+        VkInstance instance = (VkInstance)tex.m_pInstance;
+        VkDevice device = (VkDevice)tex.m_pDevice;
+        VkQueue queue = (VkQueue)tex.m_pQueue;
+        auto gdpa = (PFN_vkGetDeviceProcAddr)gipa(instance, "vkGetDeviceProcAddr");
+        auto getMemoryProperties = (PFN_vkGetPhysicalDeviceMemoryProperties)gipa(instance, "vkGetPhysicalDeviceMemoryProperties");
+        if (!gdpa || !getMemoryProperties)
+            return "Vulkan functions not found";
+#define DEVICE_FN(name) auto name = (PFN_##name)gdpa(device, #name)
+        DEVICE_FN(vkCreateCommandPool);
+        DEVICE_FN(vkDestroyCommandPool);
+        DEVICE_FN(vkAllocateCommandBuffers);
+        DEVICE_FN(vkBeginCommandBuffer);
+        DEVICE_FN(vkEndCommandBuffer);
+        DEVICE_FN(vkCmdPipelineBarrier);
+        DEVICE_FN(vkCmdCopyImageToBuffer);
+        DEVICE_FN(vkQueueSubmit);
+        DEVICE_FN(vkCreateFence);
+        DEVICE_FN(vkDestroyFence);
+        DEVICE_FN(vkWaitForFences);
+        DEVICE_FN(vkCreateBuffer);
+        DEVICE_FN(vkDestroyBuffer);
+        DEVICE_FN(vkGetBufferMemoryRequirements);
+        DEVICE_FN(vkAllocateMemory);
+        DEVICE_FN(vkFreeMemory);
+        DEVICE_FN(vkBindBufferMemory);
+        DEVICE_FN(vkMapMemory);
+        DEVICE_FN(vkUnmapMemory);
+#undef DEVICE_FN
+
+        const VkFormat format = (VkFormat)tex.m_nFormat;
+        const bool bgra = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB;
+        const bool rgba = format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB;
+        if (!bgra && !rgba)
+            return "unsupported format " + std::to_string(tex.m_nFormat);
+        if (tex.m_nSampleCount > 1)
+            return "multisampled texture";
+
+        const VkDeviceSize size = (VkDeviceSize)tex.m_nWidth * tex.m_nHeight * 4;
+        VkBufferCreateInfo bufferInfo{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+        bufferInfo.size = size;
+        bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        VkBuffer buffer = VK_NULL_HANDLE;
+        if (vkCreateBuffer(device, &bufferInfo, nullptr, &buffer) != VK_SUCCESS)
+            return "vkCreateBuffer failed";
+        VkMemoryRequirements requirements;
+        vkGetBufferMemoryRequirements(device, buffer, &requirements);
+        VkPhysicalDeviceMemoryProperties properties;
+        getMemoryProperties((VkPhysicalDevice)tex.m_pPhysicalDevice, &properties);
+        uint32_t type = UINT32_MAX;
+        const VkMemoryPropertyFlags wanted = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        for (uint32_t i = 0; i < properties.memoryTypeCount && type == UINT32_MAX; ++i)
+            if ((requirements.memoryTypeBits & (1u << i)) && (properties.memoryTypes[i].propertyFlags & wanted) == wanted)
+                type = i;
+        VkMemoryAllocateInfo allocInfo{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+        allocInfo.allocationSize = requirements.size;
+        allocInfo.memoryTypeIndex = type;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        if (type == UINT32_MAX || vkAllocateMemory(device, &allocInfo, nullptr, &memory) != VK_SUCCESS)
+        {
+            vkDestroyBuffer(device, buffer, nullptr);
+            return "no host visible memory";
+        }
+        vkBindBufferMemory(device, buffer, memory, 0);
+
+        VkCommandPoolCreateInfo poolInfo{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+        poolInfo.queueFamilyIndex = tex.m_nQueueFamilyIndex;
+        VkCommandPool pool = VK_NULL_HANDLE;
+        vkCreateCommandPool(device, &poolInfo, nullptr, &pool);
+        VkCommandBufferAllocateInfo cmdInfo{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+        cmdInfo.commandPool = pool;
+        cmdInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        cmdInfo.commandBufferCount = 1;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        vkAllocateCommandBuffers(device, &cmdInfo, &cmd);
+        VkCommandBufferBeginInfo begin{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        vkBeginCommandBuffer(cmd, &begin);
+        VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+        barrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+        VkBufferImageCopy region{};
+        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        region.imageSubresource.layerCount = 1;
+        region.imageExtent = { tex.m_nWidth, tex.m_nHeight, 1 };
+        vkCmdCopyImageToBuffer(cmd, (VkImage)tex.m_nImage, VK_IMAGE_LAYOUT_GENERAL, buffer, 1, &region);
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+        vkEndCommandBuffer(cmd);
+
+        VkFenceCreateInfo fenceInfo{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+        VkFence fence = VK_NULL_HANDLE;
+        vkCreateFence(device, &fenceInfo, nullptr, &fence);
+        VkSubmitInfo submit{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &cmd;
+        std::string error;
+        if (vkQueueSubmit(queue, 1, &submit, fence) != VK_SUCCESS)
+            error = "vkQueueSubmit failed";
+        else if (vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull) != VK_SUCCESS)
+            error = "readback timed out";
+
+        if (error.empty())
+        {
+            void *mapped = nullptr;
+            vkMapMemory(device, memory, 0, size, 0, &mapped);
+            const uint8_t *px = (const uint8_t *)mapped;
+            scale = std::max(1, scale);
+            width = tex.m_nWidth / scale;
+            height = tex.m_nHeight / scale;
+            rgb.assign((size_t)width * height * 3, 0);
+            const int r = bgra ? 2 : 0, b = bgra ? 0 : 2;
+            for (uint32_t y = 0; y < height; ++y)
+                for (uint32_t x = 0; x < width; ++x)
+                {
+                    uint32_t sum[3] = { 0, 0, 0 };
+                    for (int sy = 0; sy < scale; ++sy)
+                        for (int sx = 0; sx < scale; ++sx)
+                        {
+                            const uint8_t *p = px + ((size_t)(y * scale + sy) * tex.m_nWidth + (x * scale + sx)) * 4;
+                            sum[0] += p[r];
+                            sum[1] += p[1];
+                            sum[2] += p[b];
+                        }
+                    uint8_t *out = &rgb[((size_t)y * width + x) * 3];
+                    for (int c = 0; c < 3; ++c)
+                        out[c] = (uint8_t)(sum[c] / (scale * scale));
+                }
+            vkUnmapMemory(device, memory);
+        }
+
+        vkDestroyFence(device, fence, nullptr);
+        vkDestroyCommandPool(device, pool, nullptr);
+        vkDestroyBuffer(device, buffer, nullptr);
+        vkFreeMemory(device, memory, nullptr);
+        return error;
+    }
+
+    // Saves a texture for the pending screenshot (g_Mutex held).
+    void SaveTexture(const Texture_t *texture, const std::string &part)
+    {
+        const std::string file = "headless\\" + g_Shot.name + "_" + part + ".png";
+        if (!texture || texture->eType != TextureType_Vulkan || !texture->handle)
+        {
+            g_Shot.errors.push_back(part + ": not a Vulkan texture");
+            return;
+        }
+        std::vector<uint8_t> rgb;
+        uint32_t width = 0, height = 0;
+        const std::string error = ReadVulkanTexture(*(const VRVulkanTextureData_t *)texture->handle, rgb, width, height, g_Shot.scale);
+        if (!error.empty())
+            g_Shot.errors.push_back(part + ": " + error);
+        else if (!WritePng(file, rgb, width, height))
+            g_Shot.errors.push_back(part + ": can't write " + file);
+        else
+            g_Shot.files.push_back(file);
+        Log("[shot] %s: %s", part.c_str(), error.empty() ? file.c_str() : error.c_str());
+    }
+
+    // ---------------------------------------------------------------- interfaces
+
+    class System : public headless::StubIVRSystem
+    {
+    public:
+        void GetRecommendedRenderTargetSize(uint32_t *width, uint32_t *height) override
+        {
+            *width = g_RenderWidth;
+            *height = g_RenderHeight;
+        }
+
+        // About a Quest 2: tangents of the half angles, outer side wider.
+        void GetProjectionRaw(EVREye eye, float *left, float *right, float *top, float *bottom) override
+        {
+            *left = eye == Eye_Left ? -1.30f : -1.10f;
+            *right = eye == Eye_Left ? 1.10f : 1.30f;
+            *top = -1.35f;
+            *bottom = 1.25f;
+        }
+
+        HmdMatrix44_t GetProjectionMatrix(EVREye eye, float zNear, float zFar) override
+        {
+            float l, r, t, b;
+            GetProjectionRaw(eye, &l, &r, &t, &b);
+            HmdMatrix44_t m{};
+            m.m[0][0] = 2 / (r - l);
+            m.m[0][2] = (r + l) / (r - l);
+            m.m[1][1] = 2 / (b - t);
+            m.m[1][2] = (b + t) / (b - t);
+            m.m[2][2] = -zFar / (zFar - zNear);
+            m.m[2][3] = -zFar * zNear / (zFar - zNear);
+            m.m[3][2] = -1;
+            return m;
+        }
+
+        HmdMatrix34_t GetEyeToHeadTransform(EVREye eye) override
+        {
+            HmdMatrix34_t m{};
+            m.m[0][0] = m.m[1][1] = m.m[2][2] = 1;
+            m.m[0][3] = eye == Eye_Left ? -0.032f : 0.032f;
+            return m;
+        }
+
+        void GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin, float, TrackedDevicePose_t *poses, uint32_t count) override
+        {
+            FillPoses(poses, count);
+        }
+
+        TrackedDeviceIndex_t GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole role) override
+        {
+            return role == TrackedControllerRole_LeftHand ? kLeftHand : role == TrackedControllerRole_RightHand ? kRightHand : k_unTrackedDeviceIndexInvalid;
+        }
+
+        ETrackedControllerRole GetControllerRoleForTrackedDeviceIndex(TrackedDeviceIndex_t index) override
+        {
+            return index == kLeftHand ? TrackedControllerRole_LeftHand : index == kRightHand ? TrackedControllerRole_RightHand : TrackedControllerRole_Invalid;
+        }
+
+        ETrackedDeviceClass GetTrackedDeviceClass(TrackedDeviceIndex_t index) override
+        {
+            return index == 0 ? TrackedDeviceClass_HMD : index < kDevices ? TrackedDeviceClass_Controller : TrackedDeviceClass_Invalid;
+        }
+
+        bool IsTrackedDeviceConnected(TrackedDeviceIndex_t index) override { return index < kDevices; }
+
+        uint32_t GetStringTrackedDeviceProperty(TrackedDeviceIndex_t, ETrackedDeviceProperty, char *value, uint32_t size, ETrackedPropertyError *error) override
+        {
+            const char text[] = "Headless";
+            if (error)
+                *error = TrackedProp_Success;
+            if (value && size)
+                strncpy_s(value, size, text, _TRUNCATE);
+            return sizeof(text);
+        }
+
+        bool PollNextEvent(VREvent_t *, uint32_t) override { return false; }
+        bool PollNextEventWithPose(ETrackingUniverseOrigin, VREvent_t *, uint32_t, TrackedDevicePose_t *) override { return false; }
+        bool IsInputAvailable() override { return true; }
+        bool ShouldApplicationPause() override { return false; }
+        const char *GetRuntimeVersion() override { return "headless"; }
+    };
+
+    class Compositor : public headless::StubIVRCompositor
+    {
+    public:
+        void SetTrackingSpace(ETrackingUniverseOrigin origin) override { g_TrackingSpace = origin; }
+        ETrackingUniverseOrigin GetTrackingSpace() override { return g_TrackingSpace; }
+
+        // Paces frames like a headset at g_FrameRate.
+        EVRCompositorError WaitGetPoses(TrackedDevicePose_t *render, uint32_t renderCount, TrackedDevicePose_t *game, uint32_t gameCount) override
+        {
+            using clock = std::chrono::steady_clock;
+            static clock::time_point next = clock::now();
+            const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / g_FrameRate));
+            next = std::max(next + period, clock::now() - period);
+            std::this_thread::sleep_until(next);
+
+            if (render)
+                FillPoses(render, renderCount);
+            if (game)
+                FillPoses(game, gameCount);
+            {
+                std::lock_guard<std::mutex> lock(g_Mutex);
+                ++g_Frame;
+            }
+            g_Changed.notify_all();
+            return VRCompositorError_None;
+        }
+
+        EVRCompositorError GetLastPoses(TrackedDevicePose_t *render, uint32_t renderCount, TrackedDevicePose_t *game, uint32_t gameCount) override
+        {
+            if (render)
+                FillPoses(render, renderCount);
+            if (game)
+                FillPoses(game, gameCount);
+            return VRCompositorError_None;
+        }
+
+        EVRCompositorError Submit(EVREye eye, const Texture_t *texture, const VRTextureBounds_t *, EVRSubmitFlags) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            if (g_Shot.pending && !g_Shot.eyeDone[eye])
+            {
+                if (eye == Eye_Left)
+                    for (auto &overlay : g_Overlays)
+                        if (overlay.second.visible && overlay.second.hasTexture)
+                            SaveTexture(&overlay.second.texture, "overlay");
+                SaveTexture(texture, eye == Eye_Left ? "left" : "right");
+                g_Shot.eyeDone[eye] = true;
+                if (g_Shot.eyeDone[0] && g_Shot.eyeDone[1])
+                {
+                    g_Shot.pending = false;
+                    g_Changed.notify_all();
+                }
+            }
+            return VRCompositorError_None;
+        }
+
+        uint32_t GetVulkanInstanceExtensionsRequired(char *value, uint32_t size) override
+        {
+            if (value && size)
+                value[0] = 0;
+            return 1;
+        }
+
+        uint32_t GetVulkanDeviceExtensionsRequired(VkPhysicalDevice_T *, char *value, uint32_t size) override
+        {
+            if (value && size)
+                value[0] = 0;
+            return 1;
+        }
+
+        void PostPresentHandoff() override {}
+        bool CanRenderScene() override { return true; }
+    };
+
+    class Input : public headless::StubIVRInput
+    {
+    public:
+        EVRInputError SetActionManifestPath(const char *path) override
+        {
+            Log("[input] action manifest %s", path);
+            return VRInputError_None;
+        }
+
+        EVRInputError GetActionSetHandle(const char *name, VRActionSetHandle_t *handle) override
+        {
+            return GetActionHandle(name, handle);
+        }
+
+        EVRInputError GetActionHandle(const char *name, VRActionHandle_t *handle) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_ActionHandles.find(name);
+            if (it == g_ActionHandles.end())
+            {
+                const VRActionHandle_t next = g_ActionHandles.size() + 1;
+                it = g_ActionHandles.emplace(name, next).first;
+                g_ActionNames[next] = name;
+            }
+            *handle = it->second;
+            return VRInputError_None;
+        }
+
+        EVRInputError GetInputSourceHandle(const char *path, VRInputValueHandle_t *handle) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_PathHandles.emplace(path, g_PathHandles.size() + 1).first;
+            *handle = it->second;
+            return VRInputError_None;
+        }
+
+        // Button changes count from one update to the next, as with SteamVR.
+        EVRInputError UpdateActionState(VRActiveActionSet_t *, uint32_t, uint32_t) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            g_ButtonBefore = g_ButtonNow;
+            for (const auto &action : g_ActionNames)
+            {
+                bool pressed = false;
+                Lookup(g_Buttons, action.second, pressed);
+                g_ButtonNow[action.first] = pressed;
+            }
+            return VRInputError_None;
+        }
+
+        EVRInputError GetDigitalActionData(VRActionHandle_t action, InputDigitalActionData_t *data, uint32_t size, VRInputValueHandle_t) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            memset(data, 0, size);
+            data->bActive = true;
+            data->bState = g_ButtonNow[action];
+            data->bChanged = data->bState != g_ButtonBefore[action];
+            return VRInputError_None;
+        }
+
+        EVRInputError GetAnalogActionData(VRActionHandle_t action, InputAnalogActionData_t *data, uint32_t size, VRInputValueHandle_t) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            memset(data, 0, size);
+            data->bActive = true;
+            std::pair<float, float> value(0.0f, 0.0f);
+            Lookup(g_Axes, g_ActionNames[action], value);
+            data->x = value.first;
+            data->y = value.second;
+            return VRInputError_None;
+        }
+    };
+
+    class OverlayApi : public headless::StubIVROverlay
+    {
+    public:
+        EVROverlayError CreateOverlay(const char *key, const char *, VROverlayHandle_t *handle) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            *handle = g_Overlays.size() + 1;
+            g_Overlays[*handle].key = key;
+            return VROverlayError_None;
+        }
+
+        EVROverlayError FindOverlay(const char *key, VROverlayHandle_t *handle) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            for (const auto &overlay : g_Overlays)
+                if (overlay.second.key == key)
+                {
+                    *handle = overlay.first;
+                    return VROverlayError_None;
+                }
+            return VROverlayError_UnknownOverlay;
+        }
+
+        EVROverlayError ShowOverlay(VROverlayHandle_t handle) override { return SetVisible(handle, true); }
+        EVROverlayError HideOverlay(VROverlayHandle_t handle) override { return SetVisible(handle, false); }
+
+        bool IsOverlayVisible(VROverlayHandle_t handle) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            return it != g_Overlays.end() && it->second.visible;
+        }
+
+        EVROverlayError SetOverlayTexture(VROverlayHandle_t handle, const Texture_t *texture) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            it->second.texture = *texture;
+            it->second.hasTexture = true;
+            return VROverlayError_None;
+        }
+
+        bool PollNextOverlayEvent(VROverlayHandle_t, VREvent_t *, uint32_t) override { return false; }
+        bool ComputeOverlayIntersection(VROverlayHandle_t, const VROverlayIntersectionParams_t *, VROverlayIntersectionResults_t *) override { return false; }
+
+        // Accepted and ignored: placement and look of overlays don't matter without a headset.
+        EVROverlayError SetOverlayFlag(VROverlayHandle_t, VROverlayFlags, bool) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayInputMethod(VROverlayHandle_t, VROverlayInputMethod) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayMouseScale(VROverlayHandle_t, const HmdVector2_t *) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayCurvature(VROverlayHandle_t, float) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayTexelAspect(VROverlayHandle_t, float) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayTextureBounds(VROverlayHandle_t, const VRTextureBounds_t *) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayTransformAbsolute(VROverlayHandle_t, ETrackingUniverseOrigin, const HmdMatrix34_t *) override { return VROverlayError_None; }
+        EVROverlayError SetOverlayWidthInMeters(VROverlayHandle_t, float) override { return VROverlayError_None; }
+
+    private:
+        EVROverlayError SetVisible(VROverlayHandle_t handle, bool visible)
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            auto it = g_Overlays.find(handle);
+            if (it == g_Overlays.end())
+                return VROverlayError_UnknownOverlay;
+            if (it->second.visible != visible)
+                Log("[overlay] %s %s", it->second.key.c_str(), visible ? "shown" : "hidden");
+            it->second.visible = visible;
+            return VROverlayError_None;
+        }
+    };
+
+    class Applications : public headless::StubIVRApplications
+    {
+    public:
+        EVRApplicationError AddApplicationManifest(const char *path, bool) override
+        {
+            Log("[apps] manifest %s", path);
+            return VRApplicationError_None;
+        }
+    };
+
+    class RenderModels : public headless::StubIVRRenderModels
+    {
+    public:
+        bool GetComponentStateForDevicePath(const char *, const char *, VRInputValueHandle_t, const RenderModel_ControllerMode_State_t *, RenderModel_ComponentState_t *) override { return false; }
+    };
+
+    System g_System;
+    Compositor g_Compositor;
+    Input g_Input;
+    OverlayApi g_Overlay;
+    Applications g_Applications;
+    RenderModels g_RenderModels;
+    headless::StubIVRChaperone g_Chaperone;
+    headless::StubIVRSettings g_Settings;
+
+    // ---------------------------------------------------------------- control connection
+
+    bool WaitFrames(std::unique_lock<std::mutex> &lock, uint64_t frames, int timeoutMs = 30000)
+    {
+        const uint64_t target = g_Frame + frames;
+        return g_Changed.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&] { return g_Frame >= target; });
+    }
+
+    std::string Command(const std::string &line)
+    {
+        std::istringstream in(line);
+        std::string cmd;
+        in >> cmd;
+        cmd = Lower(cmd);
+        std::unique_lock<std::mutex> lock(g_Mutex);
+
+        if (cmd == "hmd" || cmd == "hand")
+        {
+            uint32_t device = 0;
+            if (cmd == "hand")
+            {
+                std::string side;
+                in >> side;
+                side = Lower(side);
+                if (side != "left" && side != "right")
+                    return "err hand left|right x y z pitch yaw roll";
+                device = side == "left" ? kLeftHand : kRightHand;
+            }
+            Pose pose{};
+            if (!(in >> pose.position[0] >> pose.position[1] >> pose.position[2]))
+                return "err " + cmd + " x y z [pitch yaw roll]";
+            in >> pose.angles[0] >> pose.angles[1] >> pose.angles[2];
+            g_Poses[device] = pose;
+            return "ok";
+        }
+        if (cmd == "button")
+        {
+            std::string name;
+            int value = 1;
+            if (!(in >> name))
+                return "err button NAME 0|1";
+            in >> value;
+            g_Buttons[name] = value != 0;
+            return "ok";
+        }
+        if (cmd == "press")
+        {
+            std::string name;
+            uint64_t frames = 5;
+            if (!(in >> name))
+                return "err press NAME [frames]";
+            in >> frames;
+            g_Buttons[name] = true;
+            const bool ok = WaitFrames(lock, frames);
+            g_Buttons[name] = false;
+            return ok ? "ok" : "err no frames";
+        }
+        if (cmd == "axis")
+        {
+            std::string name;
+            float x = 0, y = 0;
+            if (!(in >> name >> x))
+                return "err axis NAME x [y]";
+            in >> y;
+            g_Axes[name] = { x, y };
+            return "ok";
+        }
+        if (cmd == "wait")
+        {
+            uint64_t frames = 1;
+            in >> frames;
+            return WaitFrames(lock, frames, 120000) ? "ok frame " + std::to_string(g_Frame) : "err no frames";
+        }
+        if (cmd == "fps")
+        {
+            float fps = 0;
+            if (!(in >> fps) || fps < 1)
+                return "err fps N";
+            g_FrameRate = fps;
+            return "ok";
+        }
+        if (cmd == "screenshot")
+        {
+            std::string name;
+            int scale = 2;
+            if (!(in >> name))
+                return "err screenshot NAME [scale]";
+            in >> scale;
+            CreateDirectoryA("headless", nullptr);
+            g_Shot = Screenshot();
+            g_Shot.pending = true;
+            g_Shot.name = name;
+            g_Shot.scale = scale;
+            if (!g_Changed.wait_for(lock, std::chrono::seconds(20), [] { return !g_Shot.pending; }))
+            {
+                g_Shot.pending = false;
+                return "err no frame submitted";
+            }
+            std::string reply = g_Shot.errors.empty() ? "ok" : "err";
+            for (const auto &file : g_Shot.files)
+                reply += " " + file;
+            for (const auto &error : g_Shot.errors)
+                reply += " [" + error + "]";
+            return reply;
+        }
+        if (cmd == "status")
+        {
+            std::ostringstream out;
+            out << "ok frame " << g_Frame << " actions " << g_ActionHandles.size() << " overlays";
+            for (const auto &overlay : g_Overlays)
+                out << " " << overlay.second.key << (overlay.second.visible ? ":visible" : ":hidden");
+            return out.str();
+        }
+        if (cmd == "actions")
+        {
+            std::string reply = "ok";
+            for (const auto &action : g_ActionHandles)
+                reply += " " + action.first;
+            return reply;
+        }
+        return "err unknown command: hmd hand button press axis wait fps screenshot status actions";
+    }
+
+    void Serve(SOCKET client)
+    {
+        std::string buffer;
+        char chunk[1024];
+        int n;
+        while ((n = recv(client, chunk, sizeof(chunk), 0)) > 0)
+        {
+            buffer.append(chunk, n);
+            size_t end;
+            while ((end = buffer.find('\n')) != std::string::npos)
+            {
+                std::string line = buffer.substr(0, end);
+                buffer.erase(0, end + 1);
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+                if (line.empty())
+                    continue;
+                const std::string reply = Command(line) + "\n";
+                Log("[control] %s -> %s", line.c_str(), reply.c_str());
+                send(client, reply.data(), (int)reply.size(), 0);
+            }
+        }
+        closesocket(client);
+    }
+
+    void ControlServer()
+    {
+        WSADATA wsa;
+        WSAStartup(MAKEWORD(2, 2), &wsa);
+        int port = 29540;
+        if (const char *env = getenv("L4D2VR_HEADLESS_PORT"))
+            port = atoi(env);
+        SOCKET server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        BOOL reuse = TRUE;
+        setsockopt(server, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons((u_short)port);
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (bind(server, (sockaddr *)&addr, sizeof(addr)) != 0 || listen(server, 4) != 0)
+        {
+            Log("[control] can't listen on 127.0.0.1:%d", port);
+            return;
+        }
+        Log("[control] listening on 127.0.0.1:%d", port);
+        for (;;)
+        {
+            SOCKET client = accept(server, nullptr, nullptr);
+            if (client == INVALID_SOCKET)
+                break;
+            std::thread(Serve, client).detach();
+        }
+    }
+
+    std::once_flag g_Started;
+}
+
+void LogUnimplemented(const char *method)
+{
+    static std::mutex mutex;
+    static std::set<std::string> seen;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (seen.insert(method).second)
+        Log("[stub] %s (not implemented, returns zero)", method);
+}
+
+// ---------------------------------------------------------------- proxy
+
+namespace
+{
+    // Headless only with L4D2VR_HEADLESS=1 (set by tools/headless/run.sh). Otherwise every call goes
+    // to the real OpenVR, openvr_api_real.dll next to this DLL: a game started the usual way
+    // (Steam) plays with SteamVR, no switching needed.
+    bool Headless()
+    {
+        static const bool headless = [] {
+            const char *env = getenv("L4D2VR_HEADLESS");
+            return env && strcmp(env, "1") == 0;
+        }();
+        return headless;
+    }
+
+    template <typename F> F Real(const char *name)
+    {
+        static HMODULE real = [] {
+            HMODULE self = nullptr;
+            GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&Headless, &self);
+            char path[MAX_PATH] = "";
+            GetModuleFileNameA(self, path, MAX_PATH);
+            char *slash = strrchr(path, '\\');
+            strcpy_s(slash ? slash + 1 : path, MAX_PATH - (slash ? slash + 1 - path : 0), "openvr_api_real.dll");
+            HMODULE module = LoadLibraryA(path);
+            if (!module)
+                OutputDebugStringA("openvr_api (headless proxy): openvr_api_real.dll not found\n");
+            return module;
+        }();
+        return real ? (F)GetProcAddress(real, name) : nullptr;
+    }
+}
+
+#define FORWARD(name, fallback, ...)                                     \
+    if (!Headless())                                                     \
+    {                                                                    \
+        auto real = Real<decltype(&::name)>(#name);                      \
+        return real ? real(__VA_ARGS__) : fallback;                      \
+    }
+
+// ---------------------------------------------------------------- exports
+
+extern "C"
+{
+    __declspec(dllexport) const char *VR_CALLTYPE VR_RuntimePath();
+    __declspec(dllexport) const char *VR_CALLTYPE VR_GetStringForHmdError(EVRInitError error);
+
+    VR_INTERFACE uint32_t VR_CALLTYPE VR_InitInternal2(EVRInitError *error, EVRApplicationType type, const char *startupInfo)
+    {
+        if (!Headless())
+        {
+            auto real = Real<decltype(&::VR_InitInternal2)>("VR_InitInternal2");
+            if (real)
+                return real(error, type, startupInfo);
+            if (error)
+                *error = VRInitError_Init_InstallationNotFound;
+            return 0;
+        }
+        std::call_once(g_Started, [] {
+            if (const char *env = getenv("L4D2VR_HEADLESS_SIZE"))
+                sscanf_s(env, "%ux%u", &g_RenderWidth, &g_RenderHeight);
+            Log("[init] headless OpenVR runtime, render target %ux%u", g_RenderWidth, g_RenderHeight);
+            std::thread(ControlServer).detach();
+        });
+        Log("[init] application type %d", (int)type);
+        if (error)
+            *error = VRInitError_None;
+        return 1;
+    }
+
+    __declspec(dllexport) uint32_t VR_CALLTYPE VR_InitInternal(EVRInitError *error, EVRApplicationType type)
+    {
+        FORWARD(VR_InitInternal, 0u, error, type);
+        return VR_InitInternal2(error, type, nullptr);
+    }
+
+    VR_INTERFACE void VR_CALLTYPE VR_ShutdownInternal()
+    {
+        if (!Headless())
+        {
+            if (auto real = Real<decltype(&::VR_ShutdownInternal)>("VR_ShutdownInternal"))
+                real();
+            return;
+        }
+        Log("[init] shutdown");
+    }
+
+    VR_INTERFACE bool VR_CALLTYPE VR_IsHmdPresent()
+    {
+        FORWARD(VR_IsHmdPresent, false);
+        return true;
+    }
+
+    VR_INTERFACE bool VR_CALLTYPE VR_IsRuntimeInstalled()
+    {
+        FORWARD(VR_IsRuntimeInstalled, false);
+        return true;
+    }
+
+    VR_INTERFACE uint32_t VR_CALLTYPE VR_GetInitToken()
+    {
+        FORWARD(VR_GetInitToken, 0u);
+        return 1;
+    }
+
+    const char *VR_CALLTYPE VR_RuntimePath()
+    {
+        FORWARD(VR_RuntimePath, nullptr);
+        return "headless";
+    }
+
+    const char *VR_CALLTYPE VR_GetStringForHmdError(EVRInitError error)
+    {
+        FORWARD(VR_GetStringForHmdError, "openvr_api_real.dll not found", error);
+        return VR_GetVRInitErrorAsEnglishDescription(error);
+    }
+
+    VR_INTERFACE bool VR_GetRuntimePath(char *buffer, uint32_t size, uint32_t *required)
+    {
+        FORWARD(VR_GetRuntimePath, false, buffer, size, required);
+        const char path[] = "headless";
+        if (required)
+            *required = sizeof(path);
+        if (buffer && size)
+            strncpy_s(buffer, size, path, _TRUNCATE);
+        return true;
+    }
+
+    VR_INTERFACE const char *VR_CALLTYPE VR_GetVRInitErrorAsSymbol(EVRInitError error)
+    {
+        FORWARD(VR_GetVRInitErrorAsSymbol, "VRInitError_Init_InstallationNotFound", error);
+        return error == VRInitError_None ? "VRInitError_None" : "VRInitError_Unknown";
+    }
+
+    VR_INTERFACE const char *VR_CALLTYPE VR_GetVRInitErrorAsEnglishDescription(EVRInitError error)
+    {
+        FORWARD(VR_GetVRInitErrorAsEnglishDescription, "openvr_api_real.dll not found next to openvr_api.dll (headless proxy)", error);
+        return error == VRInitError_None ? "No error (headless runtime)" : "Interface not available in the headless runtime";
+    }
+
+    VR_INTERFACE void *VR_CALLTYPE VR_GetGenericInterface(const char *version, EVRInitError *error)
+    {
+        FORWARD(VR_GetGenericInterface, nullptr, version, error);
+        struct Entry { const char *version; void *instance; };
+        static const Entry entries[] = {
+            { IVRSystem_Version, static_cast<IVRSystem *>(&g_System) },
+            { IVRCompositor_Version, static_cast<IVRCompositor *>(&g_Compositor) },
+            { IVRInput_Version, static_cast<IVRInput *>(&g_Input) },
+            { IVROverlay_Version, static_cast<IVROverlay *>(&g_Overlay) },
+            { IVRApplications_Version, static_cast<IVRApplications *>(&g_Applications) },
+            { IVRRenderModels_Version, static_cast<IVRRenderModels *>(&g_RenderModels) },
+            { IVRChaperone_Version, static_cast<IVRChaperone *>(&g_Chaperone) },
+            { IVRSettings_Version, static_cast<IVRSettings *>(&g_Settings) },
+        };
+        for (const Entry &entry : entries)
+            if (strcmp(version, entry.version) == 0)
+            {
+                if (error)
+                    *error = VRInitError_None;
+                return entry.instance;
+            }
+        Log("[init] interface %s not available", version);
+        if (error)
+            *error = VRInitError_Init_InterfaceNotFound;
+        return nullptr;
+    }
+
+    VR_INTERFACE bool VR_CALLTYPE VR_IsInterfaceVersionValid(const char *version)
+    {
+        FORWARD(VR_IsInterfaceVersionValid, false, version);
+        EVRInitError error;
+        return VR_GetGenericInterface(version, &error) != nullptr;
+    }
+}

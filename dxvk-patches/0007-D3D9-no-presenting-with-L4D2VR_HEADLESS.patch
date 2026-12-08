@@ -1,0 +1,52 @@
+From 0de3f9246f680742df56e3c4d7604494b3325224 Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Tue, 8 Dec 2026 10:33:27 +0100
+Subject: [PATCH] D3D9: no presenting with L4D2VR_HEADLESS=1 (headless tests)
+
+---
+ src/d3d9/d3d9_swapchain.cpp | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index a1799117..12bc0db7 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -16,6 +16,14 @@ namespace dxvk {
+   };
+ 
+ 
++  // L4D2VR_HEADLESS=1 (automated tests, tools/headless): render as usual, but never present
++  // to the window, so the game runs without a display that Vulkan can present to.
++  static bool IsHeadless() {
++    static const bool headless = env::getEnvVar("L4D2VR_HEADLESS") == "1";
++    return headless;
++  }
++
++
+   static dxvk::recursive_mutex g_windowProcMapMutex;
+   static std::unordered_map<HWND, D3D9WindowData> g_windowProcMap;
+ 
+@@ -199,7 +207,7 @@ namespace dxvk {
+     m_window = m_presentParams.hDeviceWindow;
+ 
+     UpdatePresentRegion(nullptr, nullptr);
+-    if (m_window && !pDevice->GetOptions()->deferSurfaceCreation)
++    if (m_window && !pDevice->GetOptions()->deferSurfaceCreation && !IsHeadless())
+       CreatePresenter();
+ 
+     CreateBackBuffers(m_presentParams.BackBufferCount);
+@@ -252,6 +260,11 @@ namespace dxvk {
+           DWORD    dwFlags) {
+     D3D9DeviceLock lock = m_parent->LockDevice();
+ 
++    if (IsHeadless()) {
++      m_parent->Flush();
++      return D3D_OK;
++    }
++
+     uint32_t presentInterval = m_presentParams.PresentationInterval;
+ 
+     // This is not true directly in d3d9 to to timing differences that don't matter for us.
+-- 
+2.43.0
+
