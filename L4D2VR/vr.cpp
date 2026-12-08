@@ -76,6 +76,7 @@ VR::VR(Game *game)
     InstallApplicationManifest("manifest.vrmanifest");
     SetActionManifest("action_manifest.json");
 
+    CompleteConfigFile();
     std::thread configParser(&VR::WaitForConfigUpdate, this);
     configParser.detach();
 

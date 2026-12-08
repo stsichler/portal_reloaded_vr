@@ -50,7 +50,8 @@ jobs:
           New-Item -ItemType Directory -Force "$out/bin", "$out/VR" | Out-Null
           Copy-Item "${{ matrix.configuration }}/d3d9.dll", "${{ matrix.configuration }}/d3d9.pdb" "$out/bin/"
           Copy-Item thirdparty/openvr/bin/win32/openvr_api.dll "$out/bin/"
-          Copy-Item L4D2VR/config.txt, L4D2VR/manifest.vrmanifest, L4D2VR/portal_reloaded_vr_capsule_main.png "$out/VR/"
+          Copy-Item L4D2VR/manifest.vrmanifest, L4D2VR/portal_reloaded_vr_capsule_main.png "$out/VR/"
+          Copy-Item L4D2VR/config.txt "$out/VR/config.default.txt"
           Copy-Item -Recurse L4D2VR/SteamVRActionManifest "$out/VR/"
 
       - uses: actions/upload-artifact@v7

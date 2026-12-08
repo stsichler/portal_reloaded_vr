@@ -7,19 +7,18 @@ Combines the build output of the solution with everything else a release needs. 
 the Portal Reloaded game folder, so players extract it there:
 
   bin\d3d9.dll, bin\openvr_api.dll               build output, thirdparty\openvr
-  VR\                                            L4D2VR\config.txt, manifest, capsule, SteamVRActionManifest\
+  VR\                                            L4D2VR\config.txt (as config.default.txt), manifest, capsule, SteamVRActionManifest\
   VR\licenses\                                   license texts of MinHook and OpenVR (both in d3d9.dll / bin\)
   Uninstall_Portal_Reloaded_VR_Mod.cmd           package-files\
   portal2_dlc3\                                  -PrivateFiles (modded portal gun models + sound cache)
 
 Everything except portal2_dlc3\ is taken from the repository; the DLL must be built first
-(RelWithDebInfo and Debug builds open a console and write l4d2vr_debug.log, so players get
-Release). portal2_dlc3\ holds models derived from Valve's assets and is deliberately not in the
+(players get Release; Debug and RelWithDebInfo carry diagnostics). portal2_dlc3\ holds models derived from Valve's assets and is deliberately not in the
 public repository: it comes from a private folder (a checkout of the private repository) whose
 portal2_dlc3\ is copied into the ZIP root (pak01_dir.vpk, UpdateSoundCache.cmd,
 maps\soundcache\_master.cache); nothing else of that folder (.git, README) goes into the ZIP.
 Without it the portal gun is shown at the original model's position.
-*.cmd files and config.txt are converted to CRLF, whatever the checkout looks like.
+*.cmd files and config.default.txt are converted to CRLF, whatever the checkout looks like.
 
 .PARAMETER Configuration
 Build configuration to package (default Release).
@@ -72,9 +71,12 @@ Copy-Item $dll (Join-Path $stage 'bin')
 if ($IncludePdb) { Copy-Item (Join-Path $root "$Configuration\d3d9.pdb") (Join-Path $stage 'bin') }
 Copy-Item (Join-Path $root 'thirdparty\openvr\bin\win32\openvr_api.dll') (Join-Path $stage 'bin')
 
-foreach ($f in 'config.txt', 'manifest.vrmanifest', 'portal_reloaded_vr_capsule_main.png') {
+foreach ($f in 'manifest.vrmanifest', 'portal_reloaded_vr_capsule_main.png') {
     Copy-Item (Join-Path $root "L4D2VR\$f") (Join-Path $stage 'VR')
 }
+# Not config.txt: extracting an update would overwrite the player's settings. The mod makes and
+# completes config.txt from it.
+Copy-Item (Join-Path $root 'L4D2VR\config.txt') (Join-Path $stage 'VR\config.default.txt')
 Copy-Item -Recurse (Join-Path $root 'L4D2VR\SteamVRActionManifest') (Join-Path $stage 'VR')
 
 # Their BSD licenses require the license text with binary redistributions
@@ -97,8 +99,8 @@ if ($PrivateFiles) {
     Write-Warning 'No -PrivateFiles folder: the ZIP has no portal2_dlc3 (modded portal gun models).'
 }
 
-# cmd.exe breaks on LF-only scripts and players edit config.txt with Notepad
-Get-ChildItem $stage -Recurse -File | Where-Object { $_.Extension -eq '.cmd' -or $_.Name -eq 'config.txt' } | ForEach-Object {
+# cmd.exe breaks on LF-only scripts and players edit config.txt (made from config.default.txt) with Notepad
+Get-ChildItem $stage -Recurse -File | Where-Object { $_.Extension -eq '.cmd' -or $_.Name -eq 'config.default.txt' } | ForEach-Object {
     $text = [IO.File]::ReadAllText($_.FullName)
     [IO.File]::WriteAllText($_.FullName, ($text -replace "`r?`n", "`r`n"))
 }

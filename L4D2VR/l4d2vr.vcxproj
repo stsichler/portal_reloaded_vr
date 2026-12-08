@@ -647,6 +647,7 @@
     <ClCompile Include="..\dxvk\src\vulkan\vulkan_loader.cpp" />
     <ClCompile Include="..\dxvk\src\vulkan\vulkan_names.cpp" />
     <ClCompile Include="..\dxvk\src\vulkan\vulkan_presenter.cpp" />
+    <ClCompile Include="config_file.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="game.cpp" />
     <ClCompile Include="hooks.cpp" />

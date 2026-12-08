@@ -1,0 +1,166 @@
+// Updates keep the player's VR\config.txt: the release ships VR\config.default.txt (L4D2VR\config.txt
+// of the repository), the mod makes config.txt from it if it's missing and adds the keys that are
+// new in it, with their comments. The first line names the mod version whose defaults the file
+// has; a migration (a value still at a former default gets the current default line, once) only
+// runs for files older than the version that brought it. Taken over from Portal: Revolution VR.
+#include "vr.h"
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <unordered_map>
+#include <string>
+#include <vector>
+#include <iterator>
+#include <algorithm>
+#include <cctype>
+
+namespace
+{
+    // A release tag as a list of its numbers: "v0.2.0p1-reloaded.4" is 0, 2, 0, 1, 4; compared
+    // element by element, so later releases are greater as long as the tags keep this scheme.
+    // Empty for names without numbers, like the "dev" of builds outside releases.
+    using Version = std::vector<int>;
+
+    Version ParseVersion(const std::string &text)
+    {
+        Version version;
+        for (size_t i = 0; i < text.size();)
+        {
+            if (!isdigit((unsigned char)text[i]))
+            {
+                ++i;
+                continue;
+            }
+            const size_t start = i;
+            while (i < text.size() && isdigit((unsigned char)text[i]) && i - start < 6)
+                ++i;
+            version.push_back(std::stoi(text.substr(start, i - start)));
+        }
+        return version;
+    }
+
+    // The newest release whose defaults a file can be assumed to have without a version line
+    // written by a release. Raise it to the release that brings a migration, with the migration.
+    const char *const kNewestMigration = "v0.2.0p1-reloaded.4";
+    const std::string kVersionPrefix = "# l4d2vr ", kVersionSuffix = " (do not edit this line!)";
+
+    bool Read(const char *path, std::string &text)
+    {
+        std::ifstream file(path, std::ios::binary);
+        if (!file)
+            return false;
+        text.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        return true;
+    }
+
+    // The key as ParseConfigFile reads it; empty for comments and lines without one.
+    std::string KeyOf(const std::string &line)
+    {
+        const size_t equals = line.find('=');
+        return equals == std::string::npos || line[0] == '#' ? std::string() : line.substr(0, equals);
+    }
+}
+
+void VR::CompleteConfigFile()
+{
+    // The line for a file of fileVersion (its text, empty without one): never older than it, this
+    // build or the newest migration.
+    const auto versionLine = [](const std::string &fileVersion)
+    {
+        std::string newest = kNewestMigration;
+        for (const std::string &candidate : { fileVersion, std::string(L4D2VR_VERSION) })
+            if (ParseVersion(candidate) > ParseVersion(newest))
+                newest = candidate;
+        return kVersionPrefix + newest + kVersionSuffix;
+    };
+
+    std::string defaults;
+    if (!Read("VR\\config.default.txt", defaults))
+    {
+        std::cout << "VR\\config.default.txt missing, config.txt not checked\n";
+        return;
+    }
+    std::string text;
+    if (!Read("VR\\config.txt", text))
+    {
+        std::ofstream file("VR\\config.txt", std::ios::binary);
+        file << versionLine("") << (defaults.find("\r\n") != std::string::npos ? "\r\n" : "\n") << defaults;
+        std::cout << (file ? "VR\\config.txt made from config.default.txt" : "Can't make VR\\config.txt") << "\n";
+        return;
+    }
+
+    std::unordered_map<std::string, std::string> defaultLines;
+    std::vector<std::string> defaultKeys;
+    {
+        std::istringstream lines(defaults);
+        for (std::string line; std::getline(lines, line);)
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            const std::string key = KeyOf(line);
+            if (!key.empty() && defaultLines.emplace(key, line).second)
+                defaultKeys.push_back(key);
+        }
+    }
+
+    const char *newline = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+    std::vector<std::string> lines;
+    std::unordered_map<std::string, bool> keys;
+    std::string fileVersion; // empty: written before the version line, up to v0.2.0p1-reloaded.4
+    std::vector<std::string> versionLines; // normally one, the first line
+    bool versionLineFirst = false;
+    {
+        std::istringstream stream(text);
+        for (std::string line; std::getline(stream, line);)
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            if (line.compare(0, kVersionPrefix.size(), kVersionPrefix) == 0)
+            {
+                if (versionLines.empty())
+                {
+                    const size_t start = kVersionPrefix.size();
+                    fileVersion = line.substr(start, line.find(' ', start) - start);
+                    versionLineFirst = lines.empty();
+                }
+                versionLines.push_back(line);
+                continue;
+            }
+            if (const std::string key = KeyOf(line); !key.empty())
+                keys[key] = true;
+            lines.push_back(line);
+        }
+    }
+
+    // Migrations go here: for files with ParseVersion(fileVersion) older than the release that
+    // changes a default, replace the line of a value still at the former default with
+    // defaultLines[key], and raise kNewestMigration to that release.
+
+    const std::string newVersionLine = versionLine(fileVersion);
+    const bool changed = !versionLineFirst || versionLines.size() != 1 || versionLines[0] != newVersionLine;
+    if (changed)
+    {
+        std::cout << "config.txt: version line " << newVersionLine << "\n";
+        std::string updated = newVersionLine + newline;
+        for (const std::string &line : lines)
+            updated += line + newline;
+        text = updated;
+    }
+
+    std::string added;
+    for (const std::string &key : defaultKeys)
+    {
+        if (keys.count(key))
+            continue;
+        added += defaultLines[key] + newline;
+        std::cout << "Config entry '" << key << "' added to config.txt\n";
+    }
+    if (added.empty() && !changed)
+        return;
+    if (!text.empty() && text.back() != '\n')
+        text += newline;
+    std::ofstream file("VR\\config.txt", std::ios::binary | std::ios::trunc);
+    file << text << added;
+    if (!file)
+        std::cout << "Can't write VR\\config.txt\n";
+}
