@@ -872,6 +872,9 @@
     <ClCompile Include="vtables.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="window_view.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="vr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

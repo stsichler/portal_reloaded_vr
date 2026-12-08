@@ -9,6 +9,7 @@
 class Game;
 class IDirect3DTexture9;
 class IDirect3DSurface9;
+struct tagRECT; // RECT of Windows.h
 class ITexture;
 
 
@@ -271,6 +272,10 @@ public:
 	void CreateAimDot();
 	void UpdateAimDot(const Vector &viewOrigin);
 	void HideAimDot();
+	// The monitor (window_view.cpp), called by dxvk's Present: the window shows windowRect of the
+	// back buffer, its top left corner in the window's size; eyeRect of the right eye goes there
+	// first (empty in menus). False: present as the game asked.
+	bool WindowView(tagRECT &eyeRect, tagRECT &windowRect);
 	// The game's rumble in the controllers, once per frame (rumble.cpp).
 	void UpdateRumble();
 	// Comfort vignette (vignette.cpp); UpdateVignette once per game frame.

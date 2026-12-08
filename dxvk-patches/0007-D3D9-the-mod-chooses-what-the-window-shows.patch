@@ -1,0 +1,69 @@
+From 12746681f3ad16e5c1794f96dcd48a79bbc0301e Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Tue, 8 Dec 2026 16:17:35 +0100
+Subject: [PATCH 1/2] D3D9: the mod chooses what the window shows; fullscreen
+ as a borderless window
+
+PresentEx asks VR::WindowView for the part of the back buffer the window
+shows (in the game with the middle of the right eye copied there), so the
+monitor shows the menus undistorted and the mouse hits them. A back buffer in
+the eyes' size is no display mode: fullscreen becomes a borderless window,
+else creating the device fails.
+---
+ src/d3d9/d3d9_device.cpp    | 17 ++++++++++++++++-
+ src/d3d9/d3d9_interface.cpp |  4 ++++
+ 2 files changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index b4bbd4ae..dd830b33 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -383,6 +383,9 @@ namespace dxvk {
+     {
+         pPresentationParameters->BackBufferWidth = g_Game->m_VR->m_RenderWidth;
+         pPresentationParameters->BackBufferHeight = g_Game->m_VR->m_RenderHeight;
++        // As in CreateDevice: fullscreen as a borderless window.
++        pPresentationParameters->Windowed = TRUE;
++        pPresentationParameters->FullScreen_RefreshRateInHz = 0;
+     }
+ 
+     D3D9DeviceLock lock = LockDevice();
+@@ -3539,7 +3542,19 @@ namespace dxvk {
+           HWND hDestWindowOverride,
+     const RGNDATA* pDirtyRegion,
+           DWORD dwFlags) {
+-    
++
++    // The window shows the part of the back buffer the mod chooses (VR::WindowView), in the game
++    // with the middle of the right eye copied there.
++    RECT windowRect, eyeRect;
++    if (!pSourceRect && g_Game && g_Game->m_VR && g_Game->m_VR->WindowView(eyeRect, windowRect)) {
++      IDirect3DSurface9* eye = g_Game->m_VR->m_D9RightEyeSurface;
++      Com<IDirect3DSurface9> backBuffer;
++      // StretchRect resolves a multisampled eye itself.
++      if (eye && eyeRect.right > eyeRect.left && SUCCEEDED(GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)))
++        StretchRect(eye, &eyeRect, backBuffer.ptr(), &windowRect, D3DTEXF_LINEAR);
++      pSourceRect = &windowRect;
++    }
++
+ 	HRESULT result = m_implicitSwapchain->Present(
+     pSourceRect,
+     pDestRect,
+diff --git a/src/d3d9/d3d9_interface.cpp b/src/d3d9/d3d9_interface.cpp
+index 9713399c..89d8473c 100644
+--- a/src/d3d9/d3d9_interface.cpp
++++ b/src/d3d9/d3d9_interface.cpp
+@@ -251,6 +251,10 @@ namespace dxvk {
+         system->GetRecommendedRenderTargetSize(&renderWidth, &renderHeight);
+         pPresentationParameters->BackBufferWidth = renderWidth;
+         pPresentationParameters->BackBufferHeight = renderHeight;
++        // A back buffer in the eyes' size is no display mode: fullscreen becomes a borderless
++        // window (the game's fullscreen window), else creating the device fails.
++        pPresentationParameters->Windowed = TRUE;
++        pPresentationParameters->FullScreen_RefreshRateInHz = 0;
+     }
+     else
+     {
+-- 
+2.43.0
+
