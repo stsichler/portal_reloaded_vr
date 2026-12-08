@@ -360,39 +360,39 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 	{
 		cmd->viewangles = m_VR->m_HmdAngAbs;
 
+		// Keyboard movement is relative to the view angles (the head). The walk stick walks along
+		// WalkYaw (its controller, or the head with HeadOrientedWalking), as in Portal: Revolution VR.
+		float forward = cmd->forwardmove, side = cmd->sidemove;
 		vr::InputAnalogActionData_t analogActionData;
 		if (m_VR->GetAnalogActionData(m_VR->m_ActionWalk, analogActionData)) {
-			// Run toward other guy
-			cmd->buttons &= ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT);
-
-			cmd->forwardmove += analogActionData.y * MAX_LINEAR_SPEED;
-			cmd->sidemove += analogActionData.x * MAX_LINEAR_SPEED;
+			const float stickForward = analogActionData.y * MAX_LINEAR_SPEED, stickSide = analogActionData.x * MAX_LINEAR_SPEED;
+			// Source: forward = (cos yaw, sin yaw), right = (sin yaw, -cos yaw).
+			const float d = DEG2RAD(m_VR->WalkYaw() - cmd->viewangles.y);
+			forward += stickForward * cosf(d) + stickSide * sinf(d);
+			side += -stickForward * sinf(d) + stickSide * cosf(d);
 
 			// We'll only be moving fwd or sideways
 			cmd->upmove = 0.0f;
-
-			if (cmd->forwardmove > 0.0f)
-			{
-				cmd->buttons |= IN_FORWARD;
-			}
-			else if (cmd->forwardmove < 0.0f)
-			{
-				cmd->buttons |= IN_BACK;
-			}
-
-			if (cmd->sidemove > 0.0f)
-			{
-				cmd->buttons |= IN_MOVELEFT;
-			}
-			else if (cmd->sidemove < 0.0f)
-			{
-				cmd->buttons |= IN_MOVERIGHT;
-			}
-
 		}
 
 		// The player walks after the head (roomscale.cpp; replaces m_RoomscaleActive, never set).
-		Roomscale::Move(cmd->viewangles.y, cmd->forwardmove, cmd->sidemove);
+		Roomscale::Move(cmd->viewangles.y, forward, side);
+		cmd->forwardmove = forward;
+		cmd->sidemove = side;
+
+		// On a ladder each of these buttons means full speed: a small share of a direction must not
+		// set one. A direction sets its button only within about 27 degrees (sidemove > 0 is right).
+		cmd->buttons &= ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT);
+		const bool forwardButton = fabsf(forward) >= 0.5f * fabsf(side);
+		const bool sideButton = fabsf(side) >= 0.5f * fabsf(forward);
+		if (forwardButton && forward > 0)
+			cmd->buttons |= IN_FORWARD;
+		else if (forwardButton && forward < 0)
+			cmd->buttons |= IN_BACK;
+		if (sideButton && side > 0)
+			cmd->buttons |= IN_MOVERIGHT;
+		else if (sideButton && side < 0)
+			cmd->buttons |= IN_MOVELEFT;
 	}
 
 	return false;

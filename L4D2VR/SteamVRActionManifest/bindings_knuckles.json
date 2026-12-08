@@ -36,15 +36,15 @@
          ],
          "sources" : []
       },
-      "/actions/main" : {
+      "/actions/gunright_walkleft" : {
          "sources" : [
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/ResetPosition"
+                     "output" : "/actions/gunright_walkleft/in/ResetPosition"
                   },
                   "position" : {
-                     "output" : "/actions/main/in/Walk"
+                     "output" : "/actions/gunright_walkleft/in/Walk"
                   }
                },
                "mode" : "joystick",
@@ -56,10 +56,10 @@
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/RemoteView"
+                     "output" : "/actions/gunright_walkleft/in/RemoteView"
                   },
                   "position" : {
-                     "output" : "/actions/main/in/Turn"
+                     "output" : "/actions/gunright_walkleft/in/Turn"
                   }
                },
                "mode" : "joystick",
@@ -71,21 +71,21 @@
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/Reload"
+                     "output" : "/actions/gunright_walkleft/in/Reload"
                   }
                },
                "mode" : "button",
-                "parameters" : {
-                   "force_input" : "force",
-                   "click_activate_threshold": "0.45",
-                   "click_deactivate_threshold": "0.4"
-                },
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
                "path" : "/user/hand/left/input/grip"
             },
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/ThirdAttack"
+                     "output" : "/actions/gunright_walkleft/in/ThirdAttack"
                   }
                },
                "mode" : "button",
@@ -94,7 +94,7 @@
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/PrimaryAttack"
+                     "output" : "/actions/gunright_walkleft/in/PrimaryAttack"
                   }
                },
                "mode" : "button",
@@ -103,16 +103,16 @@
             {
                "inputs" : {
                   "east" : {
-                     "output" : "/actions/main/in/boolean_turnright"
+                     "output" : "/actions/gunright_walkleft/in/boolean_turnright"
                   },
                   "north" : {
-                     "output" : "/actions/main/in/PrevItem"
+                     "output" : "/actions/gunright_walkleft/in/PrevItem"
                   },
                   "south" : {
-                     "output" : "/actions/main/in/NextItem"
+                     "output" : "/actions/gunright_walkleft/in/NextItem"
                   },
                   "west" : {
-                     "output" : "/actions/main/in/boolean_turnleft"
+                     "output" : "/actions/gunright_walkleft/in/boolean_turnleft"
                   }
                },
                "mode" : "dpad",
@@ -126,16 +126,16 @@
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/Use"
+                     "output" : "/actions/gunright_walkleft/in/Use"
                   }
                },
                "mode" : "button",
                "path" : "/user/hand/right/input/b"
             },
-			{
+            {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/ActivateVR"
+                     "output" : "/actions/gunright_walkleft/in/ActivateVR"
                   }
                },
                "mode" : "button",
@@ -144,43 +144,43 @@
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/Jump"
+                     "output" : "/actions/gunright_walkleft/in/Jump"
                   }
                },
                "mode" : "button",
                "path" : "/user/hand/right/input/a"
             },
-			{
+            {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/MenuSelect"
+                     "output" : "/actions/gunright_walkleft/in/MenuSelect"
                   }
                },
                "mode" : "button",
                "path" : "/user/hand/right/input/a"
             },
-			{
+            {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/MenuBack"
+                     "output" : "/actions/gunright_walkleft/in/MenuBack"
                   }
                },
                "mode" : "button",
                "path" : "/user/hand/right/input/b"
             },
-			{
+            {
                "inputs" : {
                   "east" : {
-                     "output" : "/actions/main/in/MenuRight"
+                     "output" : "/actions/gunright_walkleft/in/MenuRight"
                   },
                   "north" : {
-                     "output" : "/actions/main/in/MenuUp"
+                     "output" : "/actions/gunright_walkleft/in/MenuUp"
                   },
                   "south" : {
-                     "output" : "/actions/main/in/MenuDown"
+                     "output" : "/actions/gunright_walkleft/in/MenuDown"
                   },
                   "west" : {
-                     "output" : "/actions/main/in/MenuLeft"
+                     "output" : "/actions/gunright_walkleft/in/MenuLeft"
                   }
                },
                "mode" : "dpad",
@@ -191,28 +191,28 @@
                },
                "path" : "/user/hand/left/input/thumbstick"
             },
-			{
+            {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/Scoreboard"
+                     "output" : "/actions/gunright_walkleft/in/Scoreboard"
                   }
                },
                "mode" : "button",
                "path" : "/user/hand/left/input/a"
             },
-			{
+            {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/QuickPing"
+                     "output" : "/actions/gunright_walkleft/in/QuickPing"
                   }
                },
                "mode" : "button",
                "path" : "/user/hand/left/input/a"
             },
-			{
+            {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/Pause"
+                     "output" : "/actions/gunright_walkleft/in/Pause"
                   }
                },
                "mode" : "button",
@@ -221,30 +221,666 @@
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/Crouch"
+                     "output" : "/actions/gunright_walkleft/in/Crouch"
                   }
                },
                "mode" : "button",
                "parameters" : {
                   "force_input" : "force",
-                  "click_activate_threshold": "0.45",
-                  "click_deactivate_threshold": "0.4"
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
                },
                "path" : "/user/hand/left/input/grip"
             },
             {
                "inputs" : {
                   "click" : {
-                     "output" : "/actions/main/in/SecondaryAttack"
+                     "output" : "/actions/gunright_walkleft/in/SecondaryAttack"
                   }
                },
                "mode" : "button",
                "parameters" : {
                   "force_input" : "force",
-                  "click_activate_threshold": "0.45",
-                  "click_deactivate_threshold": "0.4"
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
                },
                "path" : "/user/hand/right/input/grip"
+            }
+         ]
+      },
+      "/actions/gunleft_walkleft" : {
+         "sources" : [
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/ResetPosition"
+                  },
+                  "position" : {
+                     "output" : "/actions/gunleft_walkleft/in/Walk"
+                  }
+               },
+               "mode" : "joystick",
+               "parameters" : {
+                  "deadzone_pct" : "10"
+               },
+               "path" : "/user/hand/left/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/RemoteView"
+                  },
+                  "position" : {
+                     "output" : "/actions/gunleft_walkleft/in/Turn"
+                  }
+               },
+               "mode" : "joystick",
+               "parameters" : {
+                  "deadzone_pct" : "10"
+               },
+               "path" : "/user/hand/right/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/Reload"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/right/input/grip"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/ThirdAttack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/trigger"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/PrimaryAttack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/trigger"
+            },
+            {
+               "inputs" : {
+                  "east" : {
+                     "output" : "/actions/gunleft_walkleft/in/boolean_turnright"
+                  },
+                  "north" : {
+                     "output" : "/actions/gunleft_walkleft/in/PrevItem"
+                  },
+                  "south" : {
+                     "output" : "/actions/gunleft_walkleft/in/NextItem"
+                  },
+                  "west" : {
+                     "output" : "/actions/gunleft_walkleft/in/boolean_turnleft"
+                  }
+               },
+               "mode" : "dpad",
+               "parameters" : {
+                  "deadzone_pct" : "70",
+                  "overlap_pct" : "0",
+                  "sub_mode" : "touch"
+               },
+               "path" : "/user/hand/right/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/Use"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/b"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/ActivateVR"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/Jump"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/MenuSelect"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/MenuBack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/b"
+            },
+            {
+               "inputs" : {
+                  "east" : {
+                     "output" : "/actions/gunleft_walkleft/in/MenuRight"
+                  },
+                  "north" : {
+                     "output" : "/actions/gunleft_walkleft/in/MenuUp"
+                  },
+                  "south" : {
+                     "output" : "/actions/gunleft_walkleft/in/MenuDown"
+                  },
+                  "west" : {
+                     "output" : "/actions/gunleft_walkleft/in/MenuLeft"
+                  }
+               },
+               "mode" : "dpad",
+               "parameters" : {
+                  "deadzone_pct" : "70",
+                  "overlap_pct" : "0",
+                  "sub_mode" : "touch"
+               },
+               "path" : "/user/hand/left/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/Scoreboard"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/QuickPing"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/Pause"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/b"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/Crouch"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/right/input/grip"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkleft/in/SecondaryAttack"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/left/input/grip"
+            }
+         ]
+      },
+      "/actions/gunright_walkright" : {
+         "sources" : [
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/ResetPosition"
+                  },
+                  "position" : {
+                     "output" : "/actions/gunright_walkright/in/Walk"
+                  }
+               },
+               "mode" : "joystick",
+               "parameters" : {
+                  "deadzone_pct" : "10"
+               },
+               "path" : "/user/hand/right/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/RemoteView"
+                  },
+                  "position" : {
+                     "output" : "/actions/gunright_walkright/in/Turn"
+                  }
+               },
+               "mode" : "joystick",
+               "parameters" : {
+                  "deadzone_pct" : "10"
+               },
+               "path" : "/user/hand/left/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/Reload"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/left/input/grip"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/ThirdAttack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/trigger"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/PrimaryAttack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/trigger"
+            },
+            {
+               "inputs" : {
+                  "east" : {
+                     "output" : "/actions/gunright_walkright/in/boolean_turnright"
+                  },
+                  "north" : {
+                     "output" : "/actions/gunright_walkright/in/PrevItem"
+                  },
+                  "south" : {
+                     "output" : "/actions/gunright_walkright/in/NextItem"
+                  },
+                  "west" : {
+                     "output" : "/actions/gunright_walkright/in/boolean_turnleft"
+                  }
+               },
+               "mode" : "dpad",
+               "parameters" : {
+                  "deadzone_pct" : "70",
+                  "overlap_pct" : "0",
+                  "sub_mode" : "touch"
+               },
+               "path" : "/user/hand/left/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/Use"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/b"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/ActivateVR"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/Jump"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/MenuSelect"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/MenuBack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/b"
+            },
+            {
+               "inputs" : {
+                  "east" : {
+                     "output" : "/actions/gunright_walkright/in/MenuRight"
+                  },
+                  "north" : {
+                     "output" : "/actions/gunright_walkright/in/MenuUp"
+                  },
+                  "south" : {
+                     "output" : "/actions/gunright_walkright/in/MenuDown"
+                  },
+                  "west" : {
+                     "output" : "/actions/gunright_walkright/in/MenuLeft"
+                  }
+               },
+               "mode" : "dpad",
+               "parameters" : {
+                  "deadzone_pct" : "70",
+                  "overlap_pct" : "0",
+                  "sub_mode" : "touch"
+               },
+               "path" : "/user/hand/right/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/Scoreboard"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/QuickPing"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/Pause"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/b"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/Crouch"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/left/input/grip"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunright_walkright/in/SecondaryAttack"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/right/input/grip"
+            }
+         ]
+      },
+      "/actions/gunleft_walkright" : {
+         "sources" : [
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/ResetPosition"
+                  },
+                  "position" : {
+                     "output" : "/actions/gunleft_walkright/in/Walk"
+                  }
+               },
+               "mode" : "joystick",
+               "parameters" : {
+                  "deadzone_pct" : "10"
+               },
+               "path" : "/user/hand/right/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/RemoteView"
+                  },
+                  "position" : {
+                     "output" : "/actions/gunleft_walkright/in/Turn"
+                  }
+               },
+               "mode" : "joystick",
+               "parameters" : {
+                  "deadzone_pct" : "10"
+               },
+               "path" : "/user/hand/left/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/Reload"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/right/input/grip"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/ThirdAttack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/trigger"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/PrimaryAttack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/trigger"
+            },
+            {
+               "inputs" : {
+                  "east" : {
+                     "output" : "/actions/gunleft_walkright/in/boolean_turnright"
+                  },
+                  "north" : {
+                     "output" : "/actions/gunleft_walkright/in/PrevItem"
+                  },
+                  "south" : {
+                     "output" : "/actions/gunleft_walkright/in/NextItem"
+                  },
+                  "west" : {
+                     "output" : "/actions/gunleft_walkright/in/boolean_turnleft"
+                  }
+               },
+               "mode" : "dpad",
+               "parameters" : {
+                  "deadzone_pct" : "70",
+                  "overlap_pct" : "0",
+                  "sub_mode" : "touch"
+               },
+               "path" : "/user/hand/left/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/Use"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/b"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/ActivateVR"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/Jump"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/MenuSelect"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/MenuBack"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/left/input/b"
+            },
+            {
+               "inputs" : {
+                  "east" : {
+                     "output" : "/actions/gunleft_walkright/in/MenuRight"
+                  },
+                  "north" : {
+                     "output" : "/actions/gunleft_walkright/in/MenuUp"
+                  },
+                  "south" : {
+                     "output" : "/actions/gunleft_walkright/in/MenuDown"
+                  },
+                  "west" : {
+                     "output" : "/actions/gunleft_walkright/in/MenuLeft"
+                  }
+               },
+               "mode" : "dpad",
+               "parameters" : {
+                  "deadzone_pct" : "70",
+                  "overlap_pct" : "0",
+                  "sub_mode" : "touch"
+               },
+               "path" : "/user/hand/right/input/thumbstick"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/Scoreboard"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/QuickPing"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/a"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/Pause"
+                  }
+               },
+               "mode" : "button",
+               "path" : "/user/hand/right/input/b"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/Crouch"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/right/input/grip"
+            },
+            {
+               "inputs" : {
+                  "click" : {
+                     "output" : "/actions/gunleft_walkright/in/SecondaryAttack"
+                  }
+               },
+               "mode" : "button",
+               "parameters" : {
+                  "force_input" : "force",
+                  "click_activate_threshold" : "0.45",
+                  "click_deactivate_threshold" : "0.4"
+               },
+               "path" : "/user/hand/left/input/grip"
             }
          ]
       }
@@ -256,4 +892,3 @@
    "options" : {},
    "simulated_actions" : []
 }
-

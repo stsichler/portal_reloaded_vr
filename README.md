@@ -14,7 +14,8 @@ This game contains flashing lights and fast motion sequences.
 * Singleplayer, Multiplayer
 * 6DoF VR view, Seated Mode, Room-Scale Mode
 * Motion controls for portal gun and grabbable objects
-* 3rd portal (use left trigger)
+* 3rd portal (trigger of the hand without the portal gun)
+* Walk where the controller points; left-handed play: see `LeftHanded`, `WalkWithRightStick` and `HeadOrientedWalking` in `VR\config.txt`
 
 ## Things that need fixing
 * ~~Initial player height is wrong and must be manually adapted~~

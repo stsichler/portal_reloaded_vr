@@ -1,7 +1,9 @@
 TurnSpeed=0.15
 SnapTurning=true
 SnapTurnAngle=45.0
-LeftHanded=false
+LeftHanded=false # true: the portal gun and its buttons in the left hand
+WalkWithRightStick=false # true: the right stick walks, the left one turns
+HeadOrientedWalking=false # true: the stick walks where you look, not where its controller points
 VRScale=43.2 # Real word units to source units scale
 IPDScale=1.0 # Scale of interpupillary distance 
 6DOF=true

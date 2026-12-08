@@ -2,6 +2,7 @@
 #include "openvr.h"
 #include "vector.h"
 #include <chrono>
+#include <vector>
 
 #define MAX_STR_LEN 256
 
@@ -145,11 +146,17 @@ public:
 	bool m_PushingThumbstick = false;
 	bool m_PointerCreated = false;
 
-	// action set
-	vr::VRActionSetHandle_t m_ActionSet;
-	vr::VRActiveActionSet_t m_ActiveActionSet;
+	// One action set per combination of LeftHanded and WalkWithRightStick, each with all actions
+	// (action_manifest.json, made by tools/gen_action_sets.py), so that everything can be bound on
+	// either hand. Index LeftHanded + 2 * WalkWithRightStick; the actions below are the handles of
+	// the active set (UpdateActiveActionSet).
+	static constexpr int kSetCount = 4;
+	vr::VRActionSetHandle_t m_ActionSets[kSetCount] = {};
+	std::vector<vr::VRActionHandle_t> m_SetActionHandles[kSetCount];
+	int m_ActiveSet = -1;
+	vr::VRActiveActionSet_t m_ActiveActionSets[2] = {}; // m_ActionSets[m_ActiveSet], base (poses, haptics)
 
-	// actions
+	// actions (of the active set)
 	vr::VRActionHandle_t m_ActionJump;
 	vr::VRActionHandle_t m_ActionPrimaryAttack;
 	vr::VRActionHandle_t m_ActionSecondaryAttack;
@@ -192,6 +199,8 @@ public:
 	bool m_SnapTurning = true;
 	float m_SnapTurnAngle = 45.0;
 	bool m_LeftHanded = false;
+	bool m_WalkWithRightStick = false; // the right stick walks, the left one turns
+	bool m_HeadOrientedWalking = false; // the walk stick walks where the head looks, not its controller
 	float m_VRScale = 43.2;
 	float m_IpdScale = 1.0;
 	bool m_6DOF = true;
@@ -217,6 +226,11 @@ public:
 	void RepositionOverlays();
 	void GetPoses();
 	void UpdatePosesAndActions();
+	// Activates the action set of LeftHanded and WalkWithRightStick; both can change while the
+	// game runs (config.txt).
+	void UpdateActiveActionSet();
+	// The yaw the walk stick walks along: its controller's, or the head's (HeadOrientedWalking).
+	float WalkYaw() const;
 	void GetViewParameters();
 	void ProcessMenuInput();
 	void ProcessInput();

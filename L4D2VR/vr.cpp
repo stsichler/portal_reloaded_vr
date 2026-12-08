@@ -113,7 +113,24 @@ VR::VR(Game *game)
     m_IsVREnabled = true;
 }
 
-int VR::SetActionManifest(const char *fileName) 
+namespace
+{
+    // The action sets of action_manifest.json without base, by LeftHanded + 2 * WalkWithRightStick.
+    const char *const kActionSets[VR::kSetCount] = { "gunright_walkleft", "gunleft_walkleft", "gunright_walkright", "gunleft_walkright" };
+    // The actions in each of them.
+    const std::pair<vr::VRActionHandle_t VR::*, const char *> kActions[] = {
+        {&VR::m_ActionActivateVR, "ActivateVR"}, {&VR::m_ActionJump, "Jump"}, {&VR::m_ActionPrimaryAttack, "PrimaryAttack"},
+        {&VR::m_ActionReload, "Reload"}, {&VR::m_ActionUse, "Use"}, {&VR::m_ActionWalk, "Walk"}, {&VR::m_ActionTurn, "Turn"},
+        {&VR::m_ActionSecondaryAttack, "SecondaryAttack"}, {&VR::m_ActionNextItem, "NextItem"}, {&VR::m_ActionPrevItem, "PrevItem"},
+        {&VR::m_ActionResetPosition, "ResetPosition"}, {&VR::m_ActionCrouch, "Crouch"}, {&VR::m_ActionFlashlight, "Flashlight"},
+        {&VR::m_ActionQuickPing, "QuickPing"}, {&VR::m_ActionRemoteView, "RemoteView"}, {&VR::m_MenuSelect, "MenuSelect"},
+        {&VR::m_MenuBack, "MenuBack"}, {&VR::m_MenuUp, "MenuUp"}, {&VR::m_MenuDown, "MenuDown"}, {&VR::m_MenuLeft, "MenuLeft"},
+        {&VR::m_MenuRight, "MenuRight"}, {&VR::m_Spray, "Spray"}, {&VR::m_Scoreboard, "Scoreboard"}, {&VR::m_ShowHUD, "ShowHUD"},
+        {&VR::m_Pause, "Pause"}, {&VR::m_ThirdAttack, "ThirdAttack"},
+    };
+}
+
+int VR::SetActionManifest(const char *fileName)
 {
     char currentDir[MAX_STR_LEN];
     GetCurrentDirectory(MAX_STR_LEN, currentDir);
@@ -125,38 +142,47 @@ int VR::SetActionManifest(const char *fileName)
         Game::errorMsg("SetActionManifestPath failed");
     }
 
-    m_Input->GetActionHandle("/actions/main/in/ActivateVR", &m_ActionActivateVR);
-    m_Input->GetActionHandle("/actions/main/in/Jump", &m_ActionJump);
-    m_Input->GetActionHandle("/actions/main/in/PrimaryAttack", &m_ActionPrimaryAttack);
-    m_Input->GetActionHandle("/actions/main/in/Reload", &m_ActionReload);
-    m_Input->GetActionHandle("/actions/main/in/Use", &m_ActionUse);
-    m_Input->GetActionHandle("/actions/main/in/Walk", &m_ActionWalk);
-    m_Input->GetActionHandle("/actions/main/in/Turn", &m_ActionTurn);
-    m_Input->GetActionHandle("/actions/main/in/SecondaryAttack", &m_ActionSecondaryAttack);
-    m_Input->GetActionHandle("/actions/main/in/NextItem", &m_ActionNextItem);
-    m_Input->GetActionHandle("/actions/main/in/PrevItem", &m_ActionPrevItem);
-    m_Input->GetActionHandle("/actions/main/in/ResetPosition", &m_ActionResetPosition);
-    m_Input->GetActionHandle("/actions/main/in/Crouch", &m_ActionCrouch);
-    m_Input->GetActionHandle("/actions/main/in/Flashlight", &m_ActionFlashlight);
-    m_Input->GetActionHandle("/actions/main/in/QuickPing", &m_ActionQuickPing);
-    m_Input->GetActionHandle("/actions/main/in/RemoteView", &m_ActionRemoteView);
-    m_Input->GetActionHandle("/actions/main/in/MenuSelect", &m_MenuSelect);
-    m_Input->GetActionHandle("/actions/main/in/MenuBack", &m_MenuBack);
-    m_Input->GetActionHandle("/actions/main/in/MenuUp", &m_MenuUp);
-    m_Input->GetActionHandle("/actions/main/in/MenuDown", &m_MenuDown);
-    m_Input->GetActionHandle("/actions/main/in/MenuLeft", &m_MenuLeft);
-    m_Input->GetActionHandle("/actions/main/in/MenuRight", &m_MenuRight);
-    m_Input->GetActionHandle("/actions/main/in/Spray", &m_Spray);
-    m_Input->GetActionHandle("/actions/main/in/Scoreboard", &m_Scoreboard);
-    m_Input->GetActionHandle("/actions/main/in/ShowHUD", &m_ShowHUD);
-    m_Input->GetActionHandle("/actions/main/in/Pause", &m_Pause);
-    m_Input->GetActionHandle("/actions/main/in/ThirdAttack", &m_ThirdAttack);
+    for (int set = 0; set < kSetCount; ++set)
+    {
+        const std::string setPath = std::string("/actions/") + kActionSets[set];
+        m_Input->GetActionSetHandle(setPath.c_str(), &m_ActionSets[set]);
+        m_SetActionHandles[set].clear();
+        for (const auto &action : kActions)
+        {
+            vr::VRActionHandle_t handle = vr::k_ulInvalidActionHandle;
+            m_Input->GetActionHandle((setPath + "/in/" + action.second).c_str(), &handle);
+            m_SetActionHandles[set].push_back(handle);
+        }
+    }
 
-    m_Input->GetActionSetHandle("/actions/main", &m_ActionSet);
-    m_ActiveActionSet = {};
-    m_ActiveActionSet.ulActionSet = m_ActionSet;
+    m_ActiveActionSets[1] = {};
+    m_Input->GetActionSetHandle("/actions/base", &m_ActiveActionSets[1].ulActionSet);
+    m_ActiveSet = -1;
+    UpdateActiveActionSet();
 
     return 0;
+}
+
+void VR::UpdateActiveActionSet()
+{
+    const int active = (m_LeftHanded ? 1 : 0) + (m_WalkWithRightStick ? 2 : 0);
+    if (active == m_ActiveSet)
+        return;
+    m_ActiveSet = active;
+    m_ActiveActionSets[0] = {};
+    m_ActiveActionSets[0].ulActionSet = m_ActionSets[active];
+    for (size_t i = 0; i < std::size(kActions); ++i)
+        this->*kActions[i].first = m_SetActionHandles[active][i];
+    std::cout << "[VR] action set: " << kActionSets[active] << "\n";
+}
+
+float VR::WalkYaw() const
+{
+    if (m_HeadOrientedWalking)
+        return m_HmdAngAbs.y;
+    // m_RightController is the gun hand (GetPoses swaps them for LeftHanded): the walk stick is on
+    // it if exactly one of the two settings is set.
+    return m_WalkWithRightStick != m_LeftHanded ? m_RightControllerAngAbs.y : m_LeftControllerAngAbs.y;
 }
 
 void VR::InstallApplicationManifest(const char *fileName)
@@ -456,7 +482,8 @@ void VR::GetPoses()
 void VR::UpdatePosesAndActions() 
 {
     vr::VRCompositor()->WaitGetPoses(m_Poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
-    m_Input->UpdateActionState(&m_ActiveActionSet, sizeof(vr::VRActiveActionSet_t), 1);
+    UpdateActiveActionSet();
+    m_Input->UpdateActionState(m_ActiveActionSets, sizeof(vr::VRActiveActionSet_t), (uint32_t)std::size(m_ActiveActionSets));
 }
 
 void VR::GetViewParameters() 
@@ -1491,6 +1518,8 @@ void VR::ParseConfigFile()
     parseOrDefault("SnapTurnAngle", m_SnapTurnAngle, 45.0f);
     parseOrDefault("TurnSpeed", m_TurnSpeed, 0.15f);
     parseOrDefault("LeftHanded", m_LeftHanded, false);
+    parseOrDefault("WalkWithRightStick", m_WalkWithRightStick, false);
+    parseOrDefault("HeadOrientedWalking", m_HeadOrientedWalking, false);
     parseOrDefault("VRScale", m_VRScale, 43.2f);
     parseOrDefault("IPDScale", m_IpdScale, 1.0f);
     parseOrDefault("6DOF", m_6DOF, true);
