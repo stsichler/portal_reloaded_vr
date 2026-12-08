@@ -7,6 +7,7 @@
 #include "hooks.h"
 #include "vr.h"
 #include "sdk.h"
+#include "log.h"
 #include <fstream>
 #include <cstdint>
 
@@ -173,7 +174,7 @@ static bool AddLaunchOptions()
 
 // Everything written to std::cout goes to l4d2vr_debug.log, in every build: players attach it to
 // a report. It starts over with each game start and is flushed after every write, so it survives a
-// crash. Log events, not frames, to keep it small.
+// crash. Log events, not frames, to keep it small; frequent ones only with VerboseLog (log.h).
 static void SetupLog()
 {
     static std::ofstream logFile("l4d2vr_debug.log", std::ios::trunc);
@@ -195,10 +196,21 @@ static void SetupLog()
     AddVectoredExceptionHandler(1, CrashLogger);
 }
 
+bool VerboseLog()
+{
+#ifdef L4D2VR_DIAGNOSTICS
+    return true;
+#else
+    static const bool verbose = wcsstr(GetCommandLineW(), L"-l4d2vr_verbose") != nullptr;
+    return verbose;
+#endif
+}
+
 DWORD WINAPI InitL4D2VR(HMODULE hModule)
 {
     SetupLog();
-    std::cout << "[Mod] Portal Reloaded VR " L4D2VR_VERSION "\n" << g_LaunchOptionsLog;
+    std::cout << "[Mod] Portal Reloaded VR " L4D2VR_VERSION ", verbose log "
+              << (VerboseLog() ? "on" : "off (launch option -l4d2vr_verbose)") << "\n" << g_LaunchOptionsLog;
 
     g_Game = new Game();
 

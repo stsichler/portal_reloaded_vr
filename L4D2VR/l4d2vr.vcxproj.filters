@@ -30,6 +30,9 @@
     <ClInclude Include="portal_view.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="log.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="offsets.h">
       <Filter>Source Files</Filter>
     </ClInclude>
