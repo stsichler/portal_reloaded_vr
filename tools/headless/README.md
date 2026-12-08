@@ -44,3 +44,22 @@ tools/headless/run.sh stop
 | `status`, `actions` | frame, overlays; known actions |
 | `con COMMAND` | console command to the game (`-netconport`) |
 | `sleep S` | wait S seconds (scripts only) |
+
+## Windows (untested)
+
+The same tests with Visual Studio 2022 and native Steam. From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File tools/headless/run.ps1 …`.
+
+```
+tools\headless\build.ps1                # like build.sh (VS via vswhere)
+tools\headless\run.ps1 install          # game folder via Steam's libraries, or -GameDir DIR
+tools\headless\run.ps1 start            # on a desktop of its own; -Visible: on yours, minimized
+py tools\headless\ctl.py screenshot test1
+tools\headless\run.ps1 log | screen | stop
+tools\headless\run.ps1 uninstall        # the plain openvr_api.dll back
+```
+
+- This is the folder Stefan plays from: `start` saves `VR\config.txt`, `cfg\config.cfg`, `cfg\video.txt` and `SAVE\`, `stop` puts them back. `stop` only ends the game `start` started.
+- Steam Cloud: `start` refuses unless Steam has Cloud off for the game (`HKCU\Software\Valve\Steam\Apps\1255980`, `Cloud` = 0), or with `-AllowSteamCloud` if Stefan agreed.
+- Steam must run; no other Portal 2 engine game may run (one instance only).
+- `ctl.py` needs Python 3; scripts: `py tools/headless/ctl.py - < tools/headless/scenes/portal_pair.txt` (Git Bash).
+- `screen` shows the game's own windows only (message boxes). No mouse helper: menus via `aim`/`laser`.
