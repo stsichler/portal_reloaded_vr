@@ -19,7 +19,7 @@ tools/headless/build.sh                 # d3d9.dll (MSBuild) and the headless op
 tools/headless/run.sh install           # into the game folder
 tools/headless/run.sh start             # game without window; waits for the control port
 tools/headless/ctl.py con map sp_a1_pr_map_003
-tools/headless/ctl.py screenshot test1  # <game>/headless/test1_left.png, _right.png, _overlay.png
+tools/headless/ctl.py screenshot test1  # <game>/headless/test1_left.png, _right.png, _overlay.png, _window.png
 tools/headless/run.sh log               # l4d2vr_debug.log and openvr_headless.log
 tools/headless/run.sh stop
 ```
@@ -37,7 +37,7 @@ tools/headless/run.sh stop
 | `axis NAME x [y]` | analog action, e.g. `axis Walk 0 1` |
 | `wait N` | wait for N frames |
 | `fps N` | frame rate of the simulated headset (default 90) |
-| `screenshot NAME [scale]` | next submitted eyes and visible overlays as PNG (default half size) |
+| `screenshot NAME [scale]` | next submitted eyes and visible overlays as PNG (default half size); `_window`: the back buffer at full size, which the window would show scaled to its size (vsync-free, unscaled) |
 | `status`, `actions` | frame, overlays; known actions |
 | `con COMMAND` | console command to the game (`-netconport`) |
 | `sleep S` | wait S seconds (scripts only) |

@@ -141,7 +141,20 @@ namespace
         std::vector<std::string> files;
         std::vector<std::string> errors;
         bool eyeDone[2] = { false, false };
+        bool windowDone = false; // the back buffer (HeadlessSaveWindowShot)
     } g_Shot;
+    // dxvk asks for window shots (patched d3d9.dll): screenshots wait for the back buffer too.
+    std::atomic<bool> g_WindowShots{ false };
+
+    // Ends the pending screenshot once it has everything (g_Mutex held).
+    void FinishShotIfDone()
+    {
+        if (g_Shot.pending && g_Shot.eyeDone[0] && g_Shot.eyeDone[1] && (g_Shot.windowDone || !g_WindowShots))
+        {
+            g_Shot.pending = false;
+            g_Changed.notify_all();
+        }
+    }
 
     std::string Lower(std::string s)
     {
@@ -666,11 +679,7 @@ namespace
                             SaveTexture(&overlay.second.texture, "overlay");
                 SaveTexture(texture, eye == Eye_Left ? "left" : "right", eye);
                 g_Shot.eyeDone[eye] = true;
-                if (g_Shot.eyeDone[0] && g_Shot.eyeDone[1])
-                {
-                    g_Shot.pending = false;
-                    g_Changed.notify_all();
-                }
+                FinishShotIfDone();
             }
             return VRCompositorError_None;
         }
@@ -1331,5 +1340,46 @@ extern "C"
         FORWARD(VR_IsInterfaceVersionValid, false, version);
         EVRInitError error;
         return VR_GetGenericInterface(version, &error) != nullptr;
+    }
+
+    // For the patched dxvk (Present): whether a screenshot waits for the back buffer.
+    __declspec(dllexport) int HeadlessWindowShotWanted()
+    {
+        if (!Headless())
+            return 0;
+        g_WindowShots = true;
+        std::lock_guard<std::mutex> lock(g_Mutex);
+        return g_Shot.pending && !g_Shot.windowDone ? 1 : 0;
+    }
+
+    // The back buffer (32-bit BGRA rows of pitch bytes), or an error: NAME_window.png, full size.
+    __declspec(dllexport) void HeadlessSaveWindowShot(const uint8_t *bgra, uint32_t width, uint32_t height, uint32_t pitch, const char *error)
+    {
+        std::lock_guard<std::mutex> lock(g_Mutex);
+        if (!g_Shot.pending || g_Shot.windowDone)
+            return;
+        const std::string file = "headless\\" + g_Shot.name + "_window.png";
+        if (error || !bgra)
+            g_Shot.errors.push_back(std::string("window: ") + (error ? error : "no image"));
+        else
+        {
+            std::vector<uint8_t> rgb((size_t)width * height * 3);
+            for (uint32_t y = 0; y < height; ++y)
+                for (uint32_t x = 0; x < width; ++x)
+                {
+                    const uint8_t *p = bgra + (size_t)y * pitch + x * 4;
+                    uint8_t *out = &rgb[((size_t)y * width + x) * 3];
+                    out[0] = p[2];
+                    out[1] = p[1];
+                    out[2] = p[0];
+                }
+            if (WritePng(file, rgb, width, height))
+                g_Shot.files.push_back(file);
+            else
+                g_Shot.errors.push_back("window: can't write " + file);
+        }
+        Log("[shot] window %ux%u: %s", width, height, error ? error : file.c_str());
+        g_Shot.windowDone = true;
+        FinishShotIfDone();
     }
 }
