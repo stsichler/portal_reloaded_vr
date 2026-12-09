@@ -510,6 +510,7 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 		Roomscale::Move(cmd->viewangles.y, forward, side);
 		cmd->forwardmove = forward;
 		cmd->sidemove = side;
+		PortalView::TraceCommand(cmd->viewangles.y, forward, side);
 
 		// On a ladder each of these buttons means full speed: a small share of a direction must not
 		// set one. A direction sets its button only within about 27 degrees (sidemove > 0 is right).

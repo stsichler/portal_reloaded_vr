@@ -54,4 +54,7 @@ namespace PortalView
     // rendered, logged from a few frames before a passage to 40 frames after it.
     void TraceFrame(const Vector &gameEye, const QAngle &viewAngles, const Vector &left, const QAngle &leftAngles,
                     const Vector &right, const QAngle &rightAngles, bool jumped);
+
+    // Test aid: the walk of a command (forward, side relative to viewYaw), for the frame's trace.
+    void TraceCommand(float viewYaw, float forward, float side);
 }

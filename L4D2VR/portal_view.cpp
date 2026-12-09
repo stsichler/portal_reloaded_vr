@@ -221,9 +221,58 @@ namespace
     int g_TraceCount = 0;     // frames traced so far
     int g_TraceRemaining = 0; // frames still to log after a passage
 
+    // The last command of the frame: where it walks in the world (yaw, degrees) and how fast.
+    float g_TraceWalkYaw = 0, g_TraceWalkSpeed = 0;
+    int g_TraceCommands = 0; // since the last frame
+
+    // The first viewmodel entity: IClientNetworkable at +8, [2] GetClientClass, its network name at
+    // +8 ("CPredictedViewModel"). The hook's thisptr is the player (C_BasePlayer::CalcViewModelView).
+    void *FindViewModel()
+    {
+        static void *found = nullptr;
+        static int index = -1;
+        Game *game = Hooks::m_Game;
+        if (index >= 0 && game->GetClientEntity(index) == found && found)
+            return found;
+        found = nullptr;
+        index = -1;
+        using tGetClientClass = const uint8_t *(__thiscall *)(void *networkable);
+        for (int i = 1; i < 2048; ++i)
+        {
+            auto entity = reinterpret_cast<uint8_t *>(game->GetClientEntity(i));
+            if (!entity)
+                continue;
+            void *networkable = entity + 8;
+            const uint8_t *clientClass = (*reinterpret_cast<tGetClientClass *const *>(networkable))[2](networkable);
+            const char *name = clientClass ? *reinterpret_cast<const char *const *>(clientClass + 8) : nullptr;
+            if (name && strstr(name, "ViewModel"))
+            {
+                found = entity;
+                index = i;
+                std::cout << "[Trace] viewmodel " << name << " at entity " << i << "\n";
+                break;
+            }
+        }
+        return found;
+    }
+
+    // The gun as the game placed it (after its own sway and bob): IClientRenderable at +4,
+    // [1] GetRenderOrigin, [2] GetRenderAngles.
+    void GunAsPlaced(void *viewModel, Vector &origin, QAngle &angles)
+    {
+        using tGetVector = const float *(__thiscall *)(void *renderable);
+        void *renderable = static_cast<uint8_t *>(viewModel) + 4;
+        auto vtable = *reinterpret_cast<tGetVector *const *>(renderable);
+        const float *o = vtable[1](renderable);
+        const float *a = vtable[2](renderable);
+        origin = { o[0], o[1], o[2] };
+        angles = { a[0], a[1], a[2] };
+    }
+
     void StartTrace()
     {
-        if (!TraceEnabled())
+        // Level 2 logged them already.
+        if (!TraceEnabled() || TraceLevel() >= 2)
             return;
         // The frames before the passage, from the ring.
         const int first = (std::max)(0, g_TraceCount - (int)std::size(g_TraceRing));
@@ -239,15 +288,29 @@ void PortalView::TraceFrame(const Vector &gameEye, const QAngle &viewAngles, con
     if (!TraceEnabled())
         return;
     const GunPlacement gun = g_GunCount > 0 ? g_Guns[0] : GunPlacement();
-    char line[512];
+    // Also: the gun as placed by the game (vm, va), the controller (ctl, ca), the walk of the last
+    // command (walk = yaw, speed; cmds since the last frame), a turn of a passage pending (pend).
+    Vector placed, controller;
+    QAngle placedAngles;
+    if (void *viewModel = FindViewModel())
+        GunAsPlaced(viewModel, placed, placedAngles);
+    VR *vr = Hooks::m_VR;
+    controller = vr->GetRightControllerAbsPos(gameEye);
+    const QAngle controllerAngles = vr->GetRightControllerAbsAngle();
+    char line[1024];
     snprintf(line, sizeof(line),
              "[Trace] n=%d jump=%d game=%.3f,%.3f,%.3f Ga=%.3f,%.3f,%.3f L=%.3f,%.3f,%.3f La=%.3f,%.3f,%.3f "
-             "R=%.3f,%.3f,%.3f Ra=%.3f,%.3f,%.3f gun=%.3f,%.3f,%.3f ga=%.3f,%.3f,%.3f\n",
+             "R=%.3f,%.3f,%.3f Ra=%.3f,%.3f,%.3f gun=%.3f,%.3f,%.3f ga=%.3f,%.3f,%.3f vm=%.3f,%.3f,%.3f "
+             "va=%.3f,%.3f,%.3f ctl=%.3f,%.3f,%.3f ca=%.3f,%.3f,%.3f walk=%.2f,%.2f cmds=%d pend=%d\n",
              g_TraceCount, jumped ? 1 : 0, gameEye.x, gameEye.y, gameEye.z, viewAngles.x, viewAngles.y,
              viewAngles.z, left.x, left.y, left.z,
              leftAngles.x, leftAngles.y, leftAngles.z, right.x, right.y, right.z, rightAngles.x,
              rightAngles.y, rightAngles.z, gun.origin.x, gun.origin.y, gun.origin.z, gun.angles.x,
-             gun.angles.y, gun.angles.z);
+             gun.angles.y, gun.angles.z, placed.x, placed.y, placed.z, placedAngles.x, placedAngles.y,
+             placedAngles.z, controller.x, controller.y, controller.z, controllerAngles.x,
+             controllerAngles.y, controllerAngles.z, g_TraceWalkYaw, g_TraceWalkSpeed, g_TraceCommands,
+             vr->m_ApplyPortalRotationOffset ? 1 : 0);
+    g_TraceCommands = 0;
     g_TraceRing[g_TraceCount++ % std::size(g_TraceRing)] = line;
     if (TraceLevel() >= 2)
         std::cout << line;
@@ -256,6 +319,17 @@ void PortalView::TraceFrame(const Vector &gameEye, const QAngle &viewAngles, con
         --g_TraceRemaining;
         std::cout << line;
     }
+}
+
+void PortalView::TraceCommand(float viewYaw, float forward, float side)
+{
+    if (!TraceEnabled())
+        return;
+    // Source: forward = (cos yaw, sin yaw), right = (sin yaw, -cos yaw).
+    g_TraceWalkSpeed = std::sqrt(forward * forward + side * side);
+    g_TraceWalkYaw = g_TraceWalkSpeed > 0 ? viewYaw + RAD2DEG(std::atan2(-side, forward)) : 0;
+    g_TraceWalkYaw -= 360 * std::floor((g_TraceWalkYaw + 180) / 360);
+    ++g_TraceCommands;
 }
 
 void PortalView::SeePassage(const void *portal)
