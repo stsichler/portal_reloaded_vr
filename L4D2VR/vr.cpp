@@ -1169,6 +1169,10 @@ void VR::UpdateTracking()
     rightControllerAngLocal.x += m_RotationOffset.x;
     rightControllerAngLocal.y += m_RotationOffset.y;
     rightControllerAngLocal.z += m_RotationOffset.z;
+    // Same for the left hand: it sets the walking direction (WalkYaw).
+    leftControllerAngLocal.x += m_RotationOffset.x;
+    leftControllerAngLocal.y += m_RotationOffset.y;
+    leftControllerAngLocal.z += m_RotationOffset.z;
 
     // Wrap angle from -180 to 180
     //rightControllerAngLocal.Normalize();
