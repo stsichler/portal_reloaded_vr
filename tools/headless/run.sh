@@ -4,7 +4,7 @@
 #
 #   run.sh install [Configuration]   copy the build into the game folder (default RelWithDebInfo)
 #   run.sh start [game options...]   start the game headless, wait for the control connection
-#   run.sh stop                      end the game
+#   run.sh stop                      end the game, put Stefan's config and saves back
 #   run.sh log                       show the mod's and the headless runtime's logs
 #   run.sh screen [file.png]         capture the invisible desktop (message boxes of the game)
 #
@@ -28,6 +28,34 @@ LOG=$STATE/run.log
 # Own Proton prefix: the game asks the registry there whether Steam Cloud is on for it, and the
 # tests say no. Players' and Stefan's prefix (compatdata/1255980) stays untouched.
 PREFIX=$STEAM/steamapps/compatdata/$APPID-headless
+# Stefan plays from the same folder: start saves these, stop puts them back. A `map` command
+# empties SAVE (his own saves were lost that way on 2026-12-09).
+KEEP=("VR/config.txt" "portalreloaded/cfg/config.cfg" "portalreloaded/cfg/video.txt" "portalreloaded/SAVE")
+BACKUP=$STATE/backup
+
+save_files() {
+    rm -rf "$BACKUP"
+    for item in "${KEEP[@]}"; do
+        if [ -e "$GAME/$item" ]; then
+            mkdir -p "$BACKUP/$(dirname "$item")"
+            cp -a "$GAME/$item" "$BACKUP/$item"
+        fi
+    done
+    touch "$BACKUP/complete"
+}
+
+restore_files() {
+    [ -d "$BACKUP" ] || return 0
+    # Without the mark the backup broke off before the game started: nothing to put back.
+    if [ -f "$BACKUP/complete" ]; then
+        for item in "${KEEP[@]}"; do
+            rm -rf "${GAME:?}/$item"
+            if [ -e "$BACKUP/$item" ]; then cp -a "$BACKUP/$item" "$GAME/$item"; fi
+        done
+        echo "put back: ${KEEP[*]}"
+    fi
+    rm -rf "$BACKUP"
+}
 
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
@@ -59,6 +87,10 @@ start() {
         sleep 1
     fi
     mkdir -p "$STATE" "$PREFIX"
+    if [ -f "$BACKUP/complete" ]; then
+        echo "files of the last test not put back yet: run.sh stop"; exit 1
+    fi
+    save_files
     rm -f "$GAME/openvr_headless.log" "$GAME/portalreloaded/console.log"
     printf 'Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Valve\\Steam\\Apps\\%s]\r\n"Cloud"=dword:00000000\r\n' \
         "$APPID" >"$STATE/nocloud.reg"
@@ -96,11 +128,13 @@ stop() {
     fi
     pkill -f 'Portal Reloaded/portal2.exe' 2>/dev/null || true
     for _ in $(seq 20); do
-        pgrep -f 'Portal Reloaded/portal2.exe' >/dev/null || { echo "stopped"; return; }
+        pgrep -f 'Portal Reloaded/portal2.exe' >/dev/null || { echo "stopped"; restore_files; return; }
         sleep 0.5
     done
     pkill -KILL -f 'Portal Reloaded/portal2.exe' || true
+    sleep 1
     echo "killed"
+    restore_files
 }
 
 screen() {
