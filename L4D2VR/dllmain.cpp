@@ -160,7 +160,6 @@ static bool AddLaunchOptions()
         {"+mat_motion_blur_percent_of_screen_max", "0"},
         {"+mat_queue_mode", "0"},
         {"+mat_vsync", "0"},
-        {"+mat_antialias", "0"},
         {"+mat_grain_scale_override", "0"},
     };
     for (const auto &convar : convars)

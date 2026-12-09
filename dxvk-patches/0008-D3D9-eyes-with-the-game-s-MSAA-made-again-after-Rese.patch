@@ -1,0 +1,183 @@
+From 486d5a6d14f95652d825c394ac2d7b6ea4270476 Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Wed, 9 Dec 2026 09:13:57 +0100
+Subject: [PATCH] D3D9: eyes with the game's MSAA, made again after Reset
+
+The eye textures get the back buffer's MSAA (mat_antialias). Reset tells
+the mod (VR::OnDeviceReset): it takes the new back buffer and makes its eye
+textures again. The menu overlay shows the back buffer's resolve image, so
+it is resolved before Present. The texture hook and GetBackBufferData no
+longer leak references, which kept every former eye texture alive.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/d3d9/d3d9_device.cpp | 56 ++++++++++++++++++++--------------------
+ src/d3d9/d3d9_device.h   |  3 +++
+ src/d3d9/d3d9_vr.cpp     | 12 ++++-----
+ 3 files changed, 37 insertions(+), 34 deletions(-)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index dd830b33..5cc59668 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -35,26 +35,6 @@
+ #pragma fenv_access (on)
+ #endif
+ 
+-namespace
+-{
+-	D3DMULTISAMPLE_TYPE MapToMultisampleType(int numSamples)
+-	{
+-		switch (numSamples)
+-		{
+-		case 16:
+-            return D3DMULTISAMPLE_16_SAMPLES;
+-		case 8:
+-            return D3DMULTISAMPLE_8_SAMPLES;
+-		case 4:
+-            return D3DMULTISAMPLE_4_SAMPLES;
+-		case 2:
+-            return D3DMULTISAMPLE_2_SAMPLES;
+-		default:
+-            return D3DMULTISAMPLE_NONE;
+-		}
+-	}
+-}
+-
+ namespace dxvk {
+ 
+   D3D9DeviceEx::D3D9DeviceEx(
+@@ -401,6 +381,11 @@ namespace dxvk {
+     Flush();
+     SynchronizeCsThread(DxvkCsThread::SynchronizeAll);
+ 
++    // New back buffers, maybe with other MSAA (mat_antialias): the mod takes them and makes its
++    // eye textures again.
++    if (g_Game && g_Game->m_VR)
++      g_Game->m_VR->OnDeviceReset();
++
+     return D3D_OK;
+   }
+ 
+@@ -496,8 +481,8 @@ namespace dxvk {
+ 
+ 	if (g_Game && g_Game->m_VR && (g_Game->m_VR->m_CreatingTextureID == VR::Texture_LeftEye || g_Game->m_VR->m_CreatingTextureID == VR::Texture_RightEye))
+ 	{
+-        dxvk::Logger::info(str::format("Creating texture with MSAA ", g_Game->m_VR->m_AntiAliasing));
+-		desc.MultiSample = MapToMultisampleType(g_Game->m_VR->m_AntiAliasing);
++		desc.MultiSample = EyeMultiSample();
++		dxvk::Logger::info(str::format("Creating eye texture with MSAA ", uint32_t(desc.MultiSample)));
+ 	}
+ 
+     if (FAILED(D3D9CommonTexture::NormalizeTextureProperties(this, &desc)))
+@@ -531,25 +516,25 @@ namespace dxvk {
+           if (texID == VR::Texture_LeftEye)
+           {
+               textureTarget = &g_Game->m_VR->m_VKLeftEye;
+-              texture.ref()->GetSurfaceLevel(0, &g_Game->m_VR->m_D9LeftEyeSurface);
++              texture->GetSurfaceLevel(0, &g_Game->m_VR->m_D9LeftEyeSurface);
+               g_D3DVR9->GetVRDesc(g_Game->m_VR->m_D9LeftEyeSurface, &texDesc);
+           }
+           else if (texID == VR::Texture_RightEye)
+           {
+               textureTarget = &g_Game->m_VR->m_VKRightEye;
+-              texture.ref()->GetSurfaceLevel(0, &g_Game->m_VR->m_D9RightEyeSurface);
++              texture->GetSurfaceLevel(0, &g_Game->m_VR->m_D9RightEyeSurface);
+               g_D3DVR9->GetVRDesc(g_Game->m_VR->m_D9RightEyeSurface, &texDesc);
+           }
+           else if (texID == VR::Texture_HUD)
+           {
+               textureTarget = &g_Game->m_VR->m_VKHUD;
+-              texture.ref()->GetSurfaceLevel(0, &g_Game->m_VR->m_D9HUDSurface);
++              texture->GetSurfaceLevel(0, &g_Game->m_VR->m_D9HUDSurface);
+               g_D3DVR9->GetVRDesc(g_Game->m_VR->m_D9HUDSurface, &texDesc);
+           }
+           else if (texID == VR::Texture_Blank)
+           {
+               textureTarget = &g_Game->m_VR->m_VKBlankTexture;
+-              texture.ref()->GetSurfaceLevel(0, &g_Game->m_VR->m_D9BlankSurface);
++              texture->GetSurfaceLevel(0, &g_Game->m_VR->m_D9BlankSurface);
+               g_D3DVR9->GetVRDesc(g_Game->m_VR->m_D9BlankSurface, &texDesc);
+           }
+ 
+@@ -3555,6 +3540,13 @@ namespace dxvk {
+       pSourceRect = &windowRect;
+     }
+ 
++    // The menu overlay shows the back buffer (D3D9VR::GetBackBufferData), with MSAA its resolve image.
++    if (g_Game && g_Game->m_VR) {
++      Com<IDirect3DSurface9> backBuffer;
++      if (SUCCEEDED(GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)))
++        ResolveImage(static_cast<D3D9Surface*>(backBuffer.ptr())->GetCommonTexture());
++    }
++
+ 	HRESULT result = m_implicitSwapchain->Present(
+     pSourceRect,
+     pDestRect,
+@@ -3703,8 +3695,8 @@ namespace dxvk {
+ 
+ 	if (g_Game && g_Game->m_VR && (g_Game->m_VR->m_CreatingTextureID == VR::Texture_LeftEye || g_Game->m_VR->m_CreatingTextureID == VR::Texture_RightEye))
+ 	{
+-        dxvk::Logger::info(str::format("Creating depth/stencil surface with MSAA ", g_Game->m_VR->m_AntiAliasing));
+-		desc.MultiSample = MapToMultisampleType(g_Game->m_VR->m_AntiAliasing);
++		desc.MultiSample = EyeMultiSample();
++		dxvk::Logger::info(str::format("Creating eye depth/stencil surface with MSAA ", uint32_t(desc.MultiSample)));
+ 	}
+ 
+     if (FAILED(D3D9CommonTexture::NormalizeTextureProperties(this, &desc)))
+@@ -7558,4 +7550,12 @@ namespace dxvk {
+       });
+     }
+   }
++
++  D3DMULTISAMPLE_TYPE D3D9DeviceEx::EyeMultiSample() {
++    // The game's MSAA (video settings, mat_antialias) is that of its back buffer.
++    D3DPRESENT_PARAMETERS params;
++    if (m_implicitSwapchain == nullptr || FAILED(m_implicitSwapchain->GetPresentParameters(&params)))
++      return D3DMULTISAMPLE_NONE;
++    return params.MultiSampleType;
++  }
+ }
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index 8ce04e2b..6034e4ff 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -1143,6 +1143,9 @@ namespace dxvk {
+ 
+     void ResolveImage(D3D9CommonTexture* commonTex);
+ 
++    // MSAA of the mod's eye textures: as the game's back buffer.
++    D3DMULTISAMPLE_TYPE EyeMultiSample();
++
+     Com<D3D9InterfaceEx>            m_parent;
+     D3DDEVTYPE                      m_deviceType;
+     HWND                            m_window;
+diff --git a/src/d3d9/d3d9_vr.cpp b/src/d3d9/d3d9_vr.cpp
+index 8ed15b0c..075d7f68 100644
+--- a/src/d3d9/d3d9_vr.cpp
++++ b/src/d3d9/d3d9_vr.cpp
+@@ -125,15 +125,15 @@ namespace dxvk {
+             IDirect3DSurface9 *backBufferSurface;
+ 
+             HRESULT res = m_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBufferSurface);
++            if (FAILED(res))
++                return res;
+ 
+-            vr::VRVulkanTextureData_t vulkanData;
+-            memset(&vulkanData, 0, sizeof(vr::VRVulkanTextureData_t));
+-
+-            SharedTextureHolder *textureTarget;
+             D3D9_TEXTURE_VR_DESC textureDesc;
+-            
+             GetVRDesc(backBufferSurface, &textureDesc);
+-            
++            // Without a reference of its own: a Reset makes new back buffers, the mod then asks again
++            // (VR::OnDeviceReset) instead of keeping the old ones alive.
++            backBufferSurface->Release();
++
+             memcpy(&backBufferData->m_VulkanData, &textureDesc, sizeof(vr::VRVulkanTextureData_t));
+             backBufferData->m_VRTexture.handle = &backBufferData->m_VulkanData;
+             backBufferData->m_VRTexture.eColorSpace = vr::ColorSpace_Auto;
+-- 
+2.43.0
+

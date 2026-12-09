@@ -15,6 +15,7 @@
 #include <thread>
 #include <type_traits>
 #include <algorithm>
+#include <iterator>
 #include <d3d9_vr.h>
 
 VR::VR(Game *game) 
@@ -49,7 +50,6 @@ VR::VR(Game *game)
     m_System->GetStringTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_ModelNumber_String, model, sizeof(model));
     std::cout << "[OpenVR] initialized, runtime " << m_System->GetRuntimeVersion() << ", headset " << model
               << ", render target " << m_RenderWidth << "x" << m_RenderHeight << "\n";
-    m_AntiAliasing = 0;
 
     float l_left = 0.0f, l_right = 0.0f, l_top = 0.0f, l_bottom = 0.0f;
     m_System->GetProjectionRaw(vr::EVREye::Eye_Left, &l_left, &l_right, &l_top, &l_bottom);
@@ -296,6 +296,16 @@ void VR::CreateVRTextures()
     m_Game->m_MaterialSystem->BeginRenderTargetAllocation();
     m_Game->m_MaterialSystem->isGameRunning = true;
 
+    // dxvk's CreateTexture fills the surfaces anew; the former ones are released afterwards, an
+    // eye texture with 8x MSAA has hundreds of MB.
+    IDirect3DSurface9 **surfaces[] = {&m_D9LeftEyeSurface, &m_D9RightEyeSurface, &m_D9HUDSurface, &m_D9BlankSurface};
+    IDirect3DSurface9 *former[std::size(surfaces)];
+    for (size_t i = 0; i < std::size(surfaces); i++)
+    {
+        former[i] = *surfaces[i];
+        *surfaces[i] = nullptr;
+    }
+
     m_CreatingTextureID = Texture_LeftEye;
     m_LeftEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("leftEye0", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
     
@@ -310,9 +320,26 @@ void VR::CreateVRTextures()
     
     m_CreatingTextureID = Texture_None;
 
+    for (size_t i = 0; i < std::size(surfaces); i++)
+    {
+        if (!*surfaces[i])
+            *surfaces[i] = former[i]; // not made again: the former one stays
+        else if (former[i])
+            former[i]->Release();
+    }
+
     m_Game->m_MaterialSystem->EndRenderTargetAllocation();
 
     m_CreatedVRTextures = true;
+}
+
+void VR::OnDeviceReset()
+{
+    // The game makes its render targets again, ours too but without dxvk's hook: they get made
+    // anew before the next view (Hooks::dRenderView), with the new MSAA.
+    m_CreatedVRTextures = false;
+    if (g_D3DVR9)
+        g_D3DVR9->GetBackBufferData(&m_VKBackBuffer);
 }
 
 void VR::SubmitVRTextures()
@@ -1559,7 +1586,6 @@ void VR::ParseConfigFile()
     parseOrDefault("HudSize", m_HudSize, 4.0f);
     parseOrDefault("HudAlwaysVisible", m_HudAlwaysVisible, false);*/
     parseOrDefault("AimMode", m_AimMode, 1);
-    parseOrDefault("AntiAliasing", m_AntiAliasing, 0);
     parseOrDefault("RenderWindow", m_RenderWindow, 0);
     parseXYZOrDefaultZero("ViewmodelPosCustomOffset", m_ViewmodelPosCustomOffset);
     parseXYZOrDefaultZero("ViewmodelAngCustomOffset", m_ViewmodelAngCustomOffset);

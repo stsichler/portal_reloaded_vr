@@ -11,7 +11,6 @@ SeatedMode=false
 Roomscale=true # 6DOF only: the player follows you when you walk in the room; false: only the view moves, also into walls
 BodyHeight=170 # Seated mode only: your body height in cm; the eyes are where they would be standing
 AimMode=1 # 0 = None, 1 = Aim dot, 2 = Laser sight/beam
-AntiAliasing=0 # 0, 2, 4 8
 RenderWindow=0 # Whether or not to render the game a third time for the window, yes you heard it right, so use this wisely
 ViewmodelPosCustomOffsetX=0.0
 ViewmodelPosCustomOffsetY=0.0

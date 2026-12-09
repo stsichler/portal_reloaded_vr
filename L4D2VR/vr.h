@@ -49,7 +49,6 @@ public:
 
 	uint32_t m_RenderWidth;
 	uint32_t m_RenderHeight;
-	uint32_t m_AntiAliasing;
 	uint32_t m_RenderWindow;
 	float m_Aspect;
 	float m_Fov;
@@ -125,10 +124,11 @@ public:
 	ITexture *m_HUDTexture;
 	ITexture *m_BlankTexture = nullptr;
 
-	IDirect3DSurface9 *m_D9LeftEyeSurface;
-	IDirect3DSurface9 *m_D9RightEyeSurface;
-	IDirect3DSurface9 *m_D9HUDSurface;
-	IDirect3DSurface9 *m_D9BlankSurface;
+	// One reference each (dxvk's CreateTexture, dxvk-patches/0001), released when made again.
+	IDirect3DSurface9 *m_D9LeftEyeSurface = nullptr;
+	IDirect3DSurface9 *m_D9RightEyeSurface = nullptr;
+	IDirect3DSurface9 *m_D9HUDSurface = nullptr;
+	IDirect3DSurface9 *m_D9BlankSurface = nullptr;
 
 	SharedTextureHolder m_VKLeftEye;
 	SharedTextureHolder m_VKRightEye;
@@ -247,6 +247,8 @@ public:
 	void Shutdown();
 	void SetScreenSizeOverride(bool bState);
 	void CreateVRTextures();
+	// dxvk's Reset (dxvk-patches/0008): new back buffers, maybe with other MSAA.
+	void OnDeviceReset();
 	void SubmitVRTextures();
 	void RepositionOverlays();
 	void GetPoses();
