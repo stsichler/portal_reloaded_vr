@@ -27,7 +27,7 @@ void VR::CreateHudOverlay()
         return;
     }
     PlaceHudOverlay();
-    // Drawn over transparent black with alpha blended over the target's (dxvk-patches/0011): the
+    // Drawn over transparent black with alpha blended over the target's (dxvk-patches/0010): the
     // colors are premultiplied.
     m_Overlay->SetOverlayFlag(m_HudHandle, vr::VROverlayFlags_IsPremultiplied, true);
     m_Overlay->SetOverlaySortOrder(m_HudHandle, 2); // over the vignette and the aim dot
