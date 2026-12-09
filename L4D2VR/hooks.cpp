@@ -306,6 +306,11 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		return;
 	}
 
+	// The eyes with the poses SteamVR gave after the frame before (frame_submit.cpp); RenderAhead:
+	// with the newest there are, without waiting.
+	if (m_VR->TakeNewPoses(!m_VR->m_RenderAhead))
+		m_VR->UpdateTracking();
+
 	//VPanel* g_pFullscreenRootPanel = *(VPanel**)(m_Game->m_Offsets->g_pFullscreenRootPanel.address);
 
 	IMaterialSystem* matSystem = m_Game->m_MaterialSystem;

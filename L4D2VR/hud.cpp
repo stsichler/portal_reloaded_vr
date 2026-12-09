@@ -97,19 +97,30 @@ void VR::EndHudPaint(bool overHud)
     m_RenderedHud = true;
 }
 
-// With the eyes of the frame (between BeginSubmit and EndSubmit with m_D9HUDSurface).
-void VR::ShowHud()
+bool VR::TakeHud(vr::VRTextureBounds_t &bounds)
 {
-    if (!m_RenderedHud || m_HudHandle == vr::k_ulOverlayHandleInvalid || m_HudRect[2] <= 0 || m_HudRect[3] <= 0)
-        return HideHud();
+    const bool drawn = m_RenderedHud && m_HudHandle != vr::k_ulOverlayHandleInvalid && m_HudRect[2] > 0 && m_HudRect[3] > 0;
     m_RenderedHud = false;
+    if (drawn)
+        bounds = { (float)m_HudRect[0] / m_HudTextureSize[0], (float)m_HudRect[1] / m_HudTextureSize[1],
+            (float)(m_HudRect[0] + m_HudRect[2]) / m_HudTextureSize[0], (float)(m_HudRect[1] + m_HudRect[3]) / m_HudTextureSize[1] };
+    return drawn;
+}
 
-    const vr::VRTextureBounds_t bounds = { (float)m_HudRect[0] / m_HudTextureSize[0], (float)m_HudRect[1] / m_HudTextureSize[1],
-        (float)(m_HudRect[0] + m_HudRect[2]) / m_HudTextureSize[0], (float)(m_HudRect[1] + m_HudRect[3]) / m_HudTextureSize[1] };
+// The submit thread calls it with the eyes (frame_submit.cpp).
+void VR::ShowHud(const vr::Texture_t *texture, const vr::VRTextureBounds_t &bounds)
+{
+    if (m_HudHandle == vr::k_ulOverlayHandleInvalid)
+        return;
+    if (!texture)
+    {
+        m_Overlay->HideOverlay(m_HudHandle);
+        return;
+    }
     m_Overlay->SetOverlayTextureBounds(m_HudHandle, &bounds);
     if (m_HudDistance != m_HudPlacedDistance)
         PlaceHudOverlay();
-    m_Overlay->SetOverlayTexture(m_HudHandle, &m_VKHUD.m_VRTexture);
+    m_Overlay->SetOverlayTexture(m_HudHandle, texture);
     m_Overlay->ShowOverlay(m_HudHandle);
 }
 

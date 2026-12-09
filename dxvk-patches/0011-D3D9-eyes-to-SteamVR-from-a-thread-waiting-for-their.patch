@@ -1,0 +1,113 @@
+From 51bb877bf54e1ea2f21a1fadde4d2a4c013ad6e8 Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Wed, 9 Dec 2026 22:13:53 +0100
+Subject: [PATCH] D3D9: eyes to SteamVR from a thread, waiting for their images
+ only
+
+Present no longer waits for the whole GPU. PrepareSubmit (game thread)
+puts the images into TRANSFER_SRC_OPTIMAL and hands the work to the
+GPU; LockSubmit (the mod's submit thread) waits until the GPU is done
+with these images and locks the queue; RestoreLayout undoes the layout
+before the images are used again. BeginSubmit/EndSubmit stay for the
+menu.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/d3d9/d3d9_device.cpp |  7 ++++---
+ src/d3d9/d3d9_vr.cpp     | 34 ++++++++++++++++++++++++++++++++++
+ src/d3d9/d3d9_vr.h       |  9 +++++++++
+ 3 files changed, 47 insertions(+), 3 deletions(-)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 3e3cb65a..4c3fe6eb 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -366,6 +366,8 @@ namespace dxvk {
+         // As in CreateDevice: fullscreen as a borderless window.
+         pPresentationParameters->Windowed = TRUE;
+         pPresentationParameters->FullScreen_RefreshRateInHz = 0;
++        // The submit thread done with the eyes, their layout back, before the reset.
++        g_Game->m_VR->FinishSubmits();
+     }
+ 
+     D3D9DeviceLock lock = LockDevice();
+@@ -3558,9 +3560,8 @@ namespace dxvk {
+       ResolveImage(GetCommonTexture(g_Game->m_VR->m_D9LeftEyeSurface));
+       ResolveImage(GetCommonTexture(g_Game->m_VR->m_D9RightEyeSurface));
+     }
+-	  
+-	g_D3DVR9->WaitDeviceIdle();
+-    
++
++    // No wait for the GPU here: the mod's submit thread waits for the eyes only (VR::SubmitThread).
+     if (g_Game && g_Game->m_VR)
+     {
+         g_Game->m_VR->Update();
+diff --git a/src/d3d9/d3d9_vr.cpp b/src/d3d9/d3d9_vr.cpp
+index 5aedb819..68cba66d 100644
+--- a/src/d3d9/d3d9_vr.cpp
++++ b/src/d3d9/d3d9_vr.cpp
+@@ -146,6 +146,40 @@ namespace dxvk {
+             return D3D_OK;
+         }
+ 
++        HRESULT STDMETHODCALLTYPE PrepareSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count)
++        {
++            D3D9DeviceLock lock = m_device->LockDevice();
++            for (const Rc<DxvkImage> &image : SubmittedImages(ppSurfaces, count, FALSE))
++                m_device->TransformImage(image, image->info().layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++            // The CS thread has recorded it all, so the images count as in use until the GPU is done.
++            m_device->Flush();
++            m_device->SynchronizeCsThread(DxvkCsThread::SynchronizeAll);
++            return D3D_OK;
++        }
++
++        HRESULT STDMETHODCALLTYPE LockSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count)
++        {
++            const Rc<DxvkDevice> &device = m_device->GetDXVKDevice();
++            for (const Rc<DxvkImage> &image : SubmittedImages(ppSurfaces, count, FALSE))
++                device->waitForResource(image, DxvkAccess::Read); // Read: any use, writes included
++            device->lockSubmission();
++            return D3D_OK;
++        }
++
++        HRESULT STDMETHODCALLTYPE UnlockSubmit()
++        {
++            m_device->GetDXVKDevice()->unlockSubmission();
++            return D3D_OK;
++        }
++
++        HRESULT STDMETHODCALLTYPE RestoreLayout(IDirect3DSurface9 *const *ppSurfaces, UINT count)
++        {
++            D3D9DeviceLock lock = m_device->LockDevice();
++            for (const Rc<DxvkImage> &image : SubmittedImages(ppSurfaces, count, FALSE))
++                m_device->TransformImage(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image->info().layout);
++            return D3D_OK;
++        }
++
+         HRESULT STDMETHODCALLTYPE SetOverBlend(BOOL enable)
+         {
+             m_device->SetVROverBlend(enable != FALSE);
+diff --git a/src/d3d9/d3d9_vr.h b/src/d3d9/d3d9_vr.h
+index d1692c25..104ee626 100644
+--- a/src/d3d9/d3d9_vr.h
++++ b/src/d3d9/d3d9_vr.h
+@@ -38,6 +38,15 @@ IDirect3DVR9 : public IUnknown{
+   virtual HRESULT STDMETHODCALLTYPE EndSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer) = 0;
+   // While enabled, draws write alpha and blend it over the target's (premultiplied, for the HUD).
+   virtual HRESULT STDMETHODCALLTYPE SetOverBlend(BOOL enable) = 0;
++  // BeginSubmit/EndSubmit split for a submit thread, without waiting for the whole GPU.
++  // PrepareSubmit (game thread): layout TRANSFER_SRC_OPTIMAL, the work handed to the GPU.
++  // LockSubmit (any thread): waits until the GPU is done with these images, locks the queue.
++  // UnlockSubmit (same thread). RestoreLayout (game thread): back to the images' layout, before
++  // anything uses them again.
++  virtual HRESULT STDMETHODCALLTYPE PrepareSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count) = 0;
++  virtual HRESULT STDMETHODCALLTYPE LockSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count) = 0;
++  virtual HRESULT STDMETHODCALLTYPE UnlockSubmit() = 0;
++  virtual HRESULT STDMETHODCALLTYPE RestoreLayout(IDirect3DSurface9 *const *ppSurfaces, UINT count) = 0;
+ };
+ 
+ #ifdef _MSC_VER
+-- 
+2.43.0
+

@@ -111,7 +111,8 @@ VR::VR(Game *game)
         ? vr::TrackingUniverseSeated
         : vr::TrackingUniverseStanding);
 
-    UpdatePosesAndActions();
+    vr::VRCompositor()->WaitGetPoses(m_Poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
+    UpdateActions();
 
     m_IsInitialized = true;
     m_IsVREnabled = true;
@@ -233,6 +234,7 @@ void VR::Shutdown()
         return;
     m_IsInitialized = false;
     m_IsVREnabled = false;
+    StopSubmitThread();
     vr::VR_Shutdown();
     std::cout << "[VR] game quits, VR connection ended\n";
 }
@@ -281,9 +283,15 @@ void VR::Update()
         } 
     }
 
-    SubmitVRTextures();
+    // A frame of the game: the submit thread gets the poses (frame_submit.cpp); the newest ones it
+    // has for the game's logic, fresher ones before the eyes are rendered (Hooks::dRenderView).
+    const bool handedOff = SubmitVRTextures();
     UpdateTrackingSpace();
-    UpdatePosesAndActions();
+    if (handedOff)
+        TakeNewPoses(false);
+    else
+        vr::VRCompositor()->WaitGetPoses(m_Poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
+    UpdateActions();
     UpdateTracking();
 
     if (!m_InitialPosReset && !m_TrackingSpaceSettleFrames && m_Poses[vr::k_unTrackedDeviceIndex_Hmd].bPoseIsValid)
@@ -322,45 +330,63 @@ void VR::CreateVRTextures()
 
     std::cout << "RenderTexture - Width: " << m_RenderWidth << ", Height: " << m_RenderHeight << "\n";
 
+    // The submit thread may still read the eyes; their layout back before they are made again.
+    FinishSubmits();
+
     m_Game->m_MaterialSystem->isGameRunning = false;
     m_Game->m_MaterialSystem->BeginRenderTargetAllocation();
     m_Game->m_MaterialSystem->isGameRunning = true;
 
-    // dxvk's CreateTexture fills the surfaces anew; the former ones are released afterwards, an
-    // eye texture with 8x MSAA has hundreds of MB.
-    IDirect3DSurface9 **surfaces[] = {&m_D9LeftEyeSurface, &m_D9RightEyeSurface, &m_D9HUDSurface, &m_D9BlankSurface};
-    IDirect3DSurface9 *former[std::size(surfaces)];
-    for (size_t i = 0; i < std::size(surfaces); i++)
+    // dxvk's CreateTexture puts the new surface into m_D9...Surface (and m_VK...): taken over into
+    // its place, the former one released afterwards (an eye with 8x MSAA has hundreds of MB). Not
+    // made again (the material system had the name already): the former one stays.
+    const auto takeOver = [](IDirect3DSurface9 *&made, SharedTextureHolder &madeHolder, IDirect3DSurface9 *&surface, SharedTextureHolder &holder)
     {
-        former[i] = *surfaces[i];
-        *surfaces[i] = nullptr;
-    }
-
-    m_CreatingTextureID = Texture_LeftEye;
-    m_LeftEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("leftEye0", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
-    
-    m_CreatingTextureID = Texture_RightEye;
-    m_RightEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("rightEye0", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
+        if (!made)
+            return;
+        if (surface)
+            surface->Release();
+        surface = made;
+        made = nullptr;
+        holder = madeHolder;
+        holder.m_VRTexture.handle = &holder.m_VulkanData;
+    };
 
     // The HUD is laid out for the window, which can be larger than the eyes. With alpha for the
     // overlay, no depth (VGUI doesn't test it; the shared one could be smaller). See hud.cpp.
-    m_CreatingTextureID = Texture_HUD;
     m_HudTextureSize[0] = (std::max)((int)m_RenderWidth, windowWidth);
     m_HudTextureSize[1] = (std::max)((int)m_RenderHeight, windowHeight);
-    m_HUDTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrHUD", m_HudTextureSize[0], m_HudTextureSize[1], RT_SIZE_NO_CHANGE, IMAGE_FORMAT_BGRA8888, MATERIAL_RT_DEPTH_NONE, TEXTUREFLAGS_NOMIP);
-    
+
+    // Two sets that take turns (frame_submit.cpp). The first one keeps the former names.
+    for (int set = 0; set < (int)std::size(m_FrameTextures); set++)
+    {
+        FrameTextures &textures = m_FrameTextures[set];
+        const std::string n = std::to_string(set);
+        m_D9LeftEyeSurface = m_D9RightEyeSurface = m_D9HUDSurface = nullptr;
+
+        m_CreatingTextureID = Texture_LeftEye;
+        textures.left = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx(("leftEye" + n).c_str(), m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
+        m_CreatingTextureID = Texture_RightEye;
+        textures.right = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx(("rightEye" + n).c_str(), m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
+        m_CreatingTextureID = Texture_HUD;
+        textures.hud = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx(set == 0 ? "vrHUD" : ("vrHUD" + n).c_str(), m_HudTextureSize[0], m_HudTextureSize[1], RT_SIZE_NO_CHANGE, IMAGE_FORMAT_BGRA8888, MATERIAL_RT_DEPTH_NONE, TEXTUREFLAGS_NOMIP);
+
+        takeOver(m_D9LeftEyeSurface, m_VKLeftEye, textures.d9Left, textures.vkLeft);
+        takeOver(m_D9RightEyeSurface, m_VKRightEye, textures.d9Right, textures.vkRight);
+        takeOver(m_D9HUDSurface, m_VKHUD, textures.d9Hud, textures.vkHud);
+    }
+
+    IDirect3DSurface9 *formerBlank = m_D9BlankSurface;
+    m_D9BlankSurface = nullptr;
     m_CreatingTextureID = Texture_Blank;
     m_BlankTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("blankTexture", 512, 512, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
-    
     m_CreatingTextureID = Texture_None;
+    if (!m_D9BlankSurface)
+        m_D9BlankSurface = formerBlank;
+    else if (formerBlank)
+        formerBlank->Release();
 
-    for (size_t i = 0; i < std::size(surfaces); i++)
-    {
-        if (!*surfaces[i])
-            *surfaces[i] = former[i]; // not made again: the former one stays
-        else if (former[i])
-            former[i]->Release();
-    }
+    SelectFrameSet(m_FrameSet);
 
     m_Game->m_MaterialSystem->EndRenderTargetAllocation();
 
@@ -376,10 +402,12 @@ void VR::OnDeviceReset()
         g_D3DVR9->GetBackBufferData(&m_VKBackBuffer);
 }
 
-void VR::SubmitVRTextures()
+bool VR::SubmitVRTextures()
 {
     if (!m_RenderedNewFrame)
     {
+        // The menu at once, in this thread, after the submit thread is done.
+        FinishSubmits();
         if (!m_BlankTexture)
             CreateVRTextures();
 
@@ -417,7 +445,7 @@ void VR::SubmitVRTextures()
             g_D3DVR9->EndSubmit(blank, 1, TRUE);
         vr::VROverlay()->ShowOverlay(m_MainMenuHandle);
 
-        return;
+        return false;
     }
     vr::VROverlay()->HideOverlay(m_MainMenuHandle);
 
@@ -429,19 +457,12 @@ void VR::SubmitVRTextures()
         //vr::VROverlay()->ShowOverlay(m_HUDHandle);
     }
 
-    // SteamVR copies the eyes on dxvk's queue: layout, finished frame and queue lock as it expects
-    // (D3D9VR::BeginSubmit). Missing before; suspected cause of stale eyes now and then on Linux.
-    // The HUD overlay's texture (hud.cpp) the same way, if the HUD was drawn.
-    IDirect3DSurface9 *eyes[] = {m_D9LeftEyeSurface, m_D9RightEyeSurface, m_RenderedHud ? m_D9HUDSurface : nullptr};
-    if (g_D3DVR9)
-        g_D3DVR9->BeginSubmit(eyes, 3, FALSE);
-    vr::VRCompositor()->Submit(vr::Eye_Left, &m_VKLeftEye.m_VRTexture, &(m_TextureBounds)[0], vr::Submit_Default);
-    vr::VRCompositor()->Submit(vr::Eye_Right, &m_VKRightEye.m_VRTexture, &(m_TextureBounds)[1], vr::Submit_Default);
-    ShowHud();
-    if (g_D3DVR9)
-        g_D3DVR9->EndSubmit(eyes, 3, FALSE);
-
+    // The eyes and the HUD overlay's texture (hud.cpp) to the submit thread (frame_submit.cpp).
     m_RenderedNewFrame = false;
+    if (!g_D3DVR9)
+        return false;
+    HandOffFrame();
+    return true;
 }
 
 void VR::GetPoseData(vr::TrackedDevicePose_t &poseRaw, TrackedDevicePoseData &poseOut)
@@ -573,9 +594,8 @@ void VR::GetPoses()
     GetPoseData(rightControllerPose, m_RightControllerPose);
 }
 
-void VR::UpdatePosesAndActions() 
+void VR::UpdateActions()
 {
-    vr::VRCompositor()->WaitGetPoses(m_Poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
     UpdateActiveActionSet();
     m_Input->UpdateActionState(m_ActiveActionSets, sizeof(vr::VRActiveActionSet_t), (uint32_t)std::size(m_ActiveActionSets));
 }
@@ -1655,6 +1675,7 @@ void VR::ParseConfigFile()
     parseOrDefault("Roomscale", m_Roomscale, true);
     parseOrDefault("BodyHeight", m_BodyHeight, 170.0f);
     parseOrDefault("HudDistance", m_HudDistance, 0.8f);
+    parseOrDefault("RenderAhead", m_RenderAhead, false);
     parseOrDefault("AimMode", m_AimMode, 1);
     parseOrDefault("RenderWindow", m_RenderWindow, 0);
     parseXYZOrDefaultZero("ViewmodelPosCustomOffset", m_ViewmodelPosCustomOffset);

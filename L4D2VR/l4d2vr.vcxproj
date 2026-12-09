@@ -667,6 +667,7 @@
     <ClCompile Include="aim_dot.cpp" />
     <ClCompile Include="vignette.cpp" />
     <ClCompile Include="hud.cpp" />
+    <ClCompile Include="frame_submit.cpp" />
     <ClCompile Include="rumble.cpp" />
     <ClCompile Include="hints.cpp" />
     <ClCompile Include="player_scale.cpp" />

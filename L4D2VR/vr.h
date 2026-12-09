@@ -2,6 +2,9 @@
 #include "openvr.h"
 #include "vector.h"
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #define MAX_STR_LEN 256
@@ -26,6 +29,29 @@ struct SharedTextureHolder
 {
 	vr::VRVulkanTextureData_t m_VulkanData;
 	vr::Texture_t m_VRTexture;
+};
+
+// The textures one frame renders into. Two sets take turns: the submit thread hands one to SteamVR
+// while the game renders the next frame into the other (frame_submit.cpp).
+struct FrameTextures
+{
+	ITexture *left = nullptr, *right = nullptr, *hud = nullptr;
+	IDirect3DSurface9 *d9Left = nullptr, *d9Right = nullptr, *d9Hud = nullptr; // one reference each
+	SharedTextureHolder vkLeft{}, vkRight{}, vkHud{};
+	// Handed to the submit thread (D3D9VR::PrepareSubmit); their layout is restored before reuse.
+	IDirect3DSurface9 *submitted[3] = {};
+	bool submitLayout = false;
+};
+
+// What the submit thread hands to SteamVR for a frame.
+struct FrameSubmitJob
+{
+	int set = 0;
+	vr::VRTextureBounds_t bounds[2] = {};
+	bool hud = false;
+	vr::VRTextureBounds_t hudBounds = {};
+	bool withPose = false; // RenderAhead: the head pose the eyes were rendered with
+	vr::HmdMatrix34_t pose = {};
 };
 
 class VR
@@ -121,17 +147,24 @@ public:
 		Texture_Blank
 	};
 
-	ITexture *m_LeftEyeTexture;
-	ITexture *m_RightEyeTexture;
-	ITexture *m_HUDTexture;
+	// The textures of the frame being rendered: the set m_FrameSet of m_FrameTextures.
+	ITexture *m_LeftEyeTexture = nullptr;
+	ITexture *m_RightEyeTexture = nullptr;
+	ITexture *m_HUDTexture = nullptr;
 	ITexture *m_BlankTexture = nullptr;
 
-	// One reference each (dxvk's CreateTexture, dxvk-patches/0001), released when made again.
+	// The eyes and the HUD: of the set m_FrameSet, which holds the references. dxvk's CreateTexture
+	// (dxvk-patches/0001) puts new ones here, CreateVRTextures moves them into their set. The blank
+	// texture: one reference, released when made again.
 	IDirect3DSurface9 *m_D9LeftEyeSurface = nullptr;
 	IDirect3DSurface9 *m_D9RightEyeSurface = nullptr;
 	IDirect3DSurface9 *m_D9HUDSurface = nullptr;
 	IDirect3DSurface9 *m_D9BlankSurface = nullptr;
 
+	FrameTextures m_FrameTextures[2];
+	int m_FrameSet = 0;
+
+	// Filled by dxvk's CreateTexture, then moved into their set.
 	SharedTextureHolder m_VKLeftEye;
 	SharedTextureHolder m_VKRightEye;
 	SharedTextureHolder m_VKBackBuffer;
@@ -208,6 +241,17 @@ public:
 	int m_TrackingSpaceSettleFrames = 0; // until the poses are from the current tracking space
 	bool m_PlaceOverlays = true; // once the poses are valid and from the current tracking space
 
+	// Submit thread (frame_submit.cpp). Guarded by m_SubmitMutex: the job and the poses.
+	bool m_RenderAhead = false; // the next frame renders without waiting for the newest head pose
+	std::thread m_SubmitThread;
+	std::mutex m_SubmitMutex;
+	std::condition_variable m_SubmitCond;
+	FrameSubmitJob m_SubmitJob;
+	bool m_SubmitPending = false, m_SubmitBusy = false, m_SubmitStop = false;
+	vr::TrackedDevicePose_t m_SubmitPoses[vr::k_unMaxTrackedDeviceCount] = {};
+	uint64_t m_SubmitPosesSerial = 0; // counts WaitGetPoses of the thread
+	uint64_t m_TakenPosesSerial = 0;  // the poses in m_Poses
+
 	float m_TurnSpeed = 0.15;
 	bool m_SnapTurning = true;
 	float m_SnapTurnAngle = 30.0;
@@ -255,10 +299,22 @@ public:
 	void CreateVRTextures();
 	// dxvk's Reset (dxvk-patches/0008): new back buffers, maybe with other MSAA.
 	void OnDeviceReset();
-	void SubmitVRTextures();
+	// True if the frame went to the submit thread, false for the menu (submitted at once).
+	bool SubmitVRTextures();
+	// Submit thread (frame_submit.cpp): SteamVR's Submit and WaitGetPoses outside the game's thread.
+	// HandOffFrame: the frame's set to the thread, the other set becomes the frame's (game thread).
+	void HandOffFrame();
+	void SubmitThread();
+	// Waits until the thread has handed everything to SteamVR, restores the sets' layout.
+	void FinishSubmits();
+	void StopSubmitThread();
+	void SelectFrameSet(int set);
+	// The newest poses of the submit thread into m_Poses; wait: until those after the last frame
+	// handed off are there. True if they are new.
+	bool TakeNewPoses(bool wait);
 	void RepositionOverlays();
 	void GetPoses();
-	void UpdatePosesAndActions();
+	void UpdateActions();
 	// Activates the action set of LeftHanded and WalkWithRightStick; both can change while the
 	// game runs (config.txt).
 	void UpdateActiveActionSet();
@@ -309,7 +365,10 @@ public:
 	void PlaceHudOverlay();
 	bool BeginHudPaint(bool overHud = false);
 	void EndHudPaint(bool overHud = false);
-	void ShowHud();
+	// The HUD's part of m_HUDTexture if it was drawn this frame; resets that.
+	bool TakeHud(vr::VRTextureBounds_t &bounds);
+	// With the eyes of the frame, the queue locked; texture nullptr hides it. Any thread.
+	void ShowHud(const vr::Texture_t *texture, const vr::VRTextureBounds_t &bounds);
 	void HideHud();
 	QAngle GetRecommendedViewmodelAbsAngle();
 	void UpdateHMDAngles();
