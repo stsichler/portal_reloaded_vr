@@ -248,7 +248,8 @@ void VR::UpdateTrackingSpace()
     vr::VRCompositor()->SetTrackingSpace(wanted);
     m_InitialPosReset = false;
     m_TrackingSpaceSettleFrames = 90;
-    RepositionOverlays();
+    // Not now: the menu would go to the head's position in the old space (seated: over 1 m too high).
+    m_PlaceOverlays = true;
     std::cout << "[VR] tracking space: " << (m_SeatedMode ? "seated" : "standing") << "\n";
 }
 
@@ -291,6 +292,11 @@ void VR::Update()
         else
             m_Center.z = 0; // standing: height above the floor
         m_InitialPosReset = true;
+    }
+    if (m_PlaceOverlays && !m_TrackingSpaceSettleFrames && m_Poses[vr::k_unTrackedDeviceIndex_Hmd].bPoseIsValid)
+    {
+        RepositionOverlays();
+        m_PlaceOverlays = false;
     }
 
     const bool menuVisible = m_Game->m_VguiSurface->IsCursorVisible();

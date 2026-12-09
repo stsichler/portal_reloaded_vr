@@ -203,6 +203,7 @@ public:
 	std::chrono::steady_clock::time_point m_PrevFrameTime;
 	bool m_InitialPosReset = false;
 	int m_TrackingSpaceSettleFrames = 0; // until the poses are from the current tracking space
+	bool m_PlaceOverlays = true; // once the poses are valid and from the current tracking space
 
 	float m_TurnSpeed = 0.15;
 	bool m_SnapTurning = true;
