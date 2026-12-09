@@ -6,6 +6,7 @@
 #include "vr.h"
 #include "offsets.h"
 #include "portal_view.h"
+#include "portal_vis.h"
 #include "roomscale.h"
 #include "rumble.h"
 #include "vr_menu.h"
@@ -56,6 +57,7 @@ Hooks::Hooks(Game *game)
 
 	initSourceHooks();
 	Rumble::Install();
+	PortalVis::Install();
 	InstallShutdownHook();
 	VRMenu::Install();
 
@@ -350,7 +352,10 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		IMatRenderContext* rndrContext = matSystem->GetRenderContext();
 		rndrContext->SetRenderTarget(target);
 		rndrContext->Release();
+		const float eyeOrigin[3] = { origin.x, origin.y, origin.z };
+		PortalVis::SetEye(name[0] == 'r' ? 1 : 0, eyeOrigin);
 		hkRenderView.fOriginal(ecx, eyeView, hudViewSetup, nClearFlags, whatToDraw);
+		PortalVis::SetEye(-1, nullptr);
 	};
 	renderEye(leftEyeView, m_VR->m_LeftEyeTexture, m_VR->GetViewOriginLeft(position), "left");
 	renderEye(rightEyeView, m_VR->m_RightEyeTexture, m_VR->GetViewOriginRight(position), "right");

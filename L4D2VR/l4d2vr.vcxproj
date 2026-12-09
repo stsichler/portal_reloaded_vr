@@ -496,6 +496,7 @@
     <ClInclude Include="game.h" />
     <ClInclude Include="hooks.h" />
     <ClInclude Include="portal_view.h" />
+    <ClInclude Include="portal_vis.h" />
     <ClInclude Include="roomscale.h" />
     <ClInclude Include="rumble.h" />
     <ClInclude Include="vtables.h" />
@@ -659,6 +660,7 @@
     <ClCompile Include="game.cpp" />
     <ClCompile Include="hooks.cpp" />
     <ClCompile Include="portal_view.cpp" />
+    <ClCompile Include="portal_vis.cpp" />
     <ClCompile Include="roomscale.cpp" />
     <ClCompile Include="aim_dot.cpp" />
     <ClCompile Include="vignette.cpp" />
