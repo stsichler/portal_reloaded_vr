@@ -197,6 +197,184 @@ namespace
         return false;
     }
 
+    // ---------------------------------------------------------------- bindings
+
+    // The controllers' type (Prop_ControllerType_String) and with it the default bindings of the
+    // action manifest that apply, as SteamVR picks them: L4D2VR_HEADLESS_CONTROLLER, default
+    // oculus_touch (Quest).
+    std::string g_ControllerType = "oculus_touch";
+    // Lower case action path -> input source paths bound to it ("/user/hand/right/input/trigger"),
+    // in the order of the bindings file.
+    std::map<std::string, std::vector<std::string>> g_Origins;
+
+    // Just enough JSON for action manifests and bindings files.
+    struct Json
+    {
+        std::string text; // strings
+        std::vector<Json> items; // arrays
+        std::vector<std::pair<std::string, Json>> members; // objects
+
+        const Json *Get(const char *key) const
+        {
+            for (const auto &member : members)
+                if (member.first == key)
+                    return &member.second;
+            return nullptr;
+        }
+    };
+
+    void SkipSpace(const char *&p)
+    {
+        while (*p && isspace((unsigned char)*p))
+            ++p;
+    }
+
+    bool ParseString(const char *&p, std::string &out)
+    {
+        if (*p != '"')
+            return false;
+        for (++p; *p && *p != '"'; ++p)
+        {
+            if (*p == '\\' && p[1])
+                ++p;
+            out += *p;
+        }
+        if (*p != '"')
+            return false;
+        ++p;
+        return true;
+    }
+
+    bool ParseJson(const char *&p, Json &out)
+    {
+        SkipSpace(p);
+        if (*p == '{' || *p == '[')
+        {
+            const bool object = *p == '{';
+            const char close = object ? '}' : ']';
+            ++p;
+            SkipSpace(p);
+            while (*p && *p != close)
+            {
+                std::string key;
+                if (object)
+                {
+                    if (!ParseString(p, key))
+                        return false;
+                    SkipSpace(p);
+                    if (*p++ != ':')
+                        return false;
+                }
+                Json value;
+                if (!ParseJson(p, value))
+                    return false;
+                if (object)
+                    out.members.emplace_back(key, std::move(value));
+                else
+                    out.items.push_back(std::move(value));
+                SkipSpace(p);
+                if (*p == ',')
+                    ++p;
+                SkipSpace(p);
+            }
+            if (*p != close)
+                return false;
+            ++p;
+            return true;
+        }
+        if (*p == '"')
+            return ParseString(p, out.text);
+        // Numbers, true, false, null: as text.
+        while (*p && !strchr(",}] \t\r\n", *p))
+            out.text += *p++;
+        return !out.text.empty();
+    }
+
+    bool ReadJson(const std::string &path, Json &out)
+    {
+        FILE *file = fopen(path.c_str(), "rb");
+        if (!file)
+            return false;
+        std::string text;
+        char buffer[4096];
+        for (size_t n; (n = fread(buffer, 1, sizeof(buffer), file)) > 0;)
+            text.append(buffer, n);
+        fclose(file);
+        const char *p = text.c_str();
+        return ParseJson(p, out);
+    }
+
+    // The default bindings of g_ControllerType in the action manifest, as g_Origins.
+    void LoadBindings(const std::string &manifestPath)
+    {
+        Json manifest, bindings;
+        const size_t slash = manifestPath.find_last_of("\\/");
+        const std::string folder = slash == std::string::npos ? "" : manifestPath.substr(0, slash + 1);
+        std::string url;
+        if (ReadJson(manifestPath, manifest))
+            if (const Json *defaults = manifest.Get("default_bindings"))
+                for (const Json &entry : defaults->items)
+                    if (const Json *type = entry.Get("controller_type"); type && type->text == g_ControllerType)
+                        if (const Json *file = entry.Get("binding_url"))
+                            url = file->text;
+        if (url.empty() || !ReadJson(folder + url, bindings) || !bindings.Get("bindings"))
+        {
+            Log("[input] no default bindings for %s in %s", g_ControllerType.c_str(), manifestPath.c_str());
+            return;
+        }
+        std::lock_guard<std::mutex> lock(g_Mutex);
+        g_Origins.clear();
+        size_t count = 0;
+        for (const auto &set : bindings.Get("bindings")->members)
+        {
+            const Json *sources = set.second.Get("sources");
+            for (const Json &source : sources ? sources->items : std::vector<Json>())
+            {
+                const Json *path = source.Get("path"), *inputs = source.Get("inputs");
+                if (!path || !inputs)
+                    continue;
+                for (const auto &input : inputs->members)
+                {
+                    const Json *output = input.second.Get("output");
+                    if (!output)
+                        continue;
+                    auto &origins = g_Origins[Lower(output->text)];
+                    if (std::find(origins.begin(), origins.end(), path->text) == origins.end())
+                    {
+                        origins.push_back(path->text);
+                        ++count;
+                    }
+                }
+            }
+        }
+        Log("[input] default bindings %s (%s): %zu actions, %zu origins", url.c_str(), g_ControllerType.c_str(), g_Origins.size(), count);
+    }
+
+    // The handle of an input source path, as GetInputSourceHandle (g_Mutex held).
+    VRInputValueHandle_t PathHandle(const std::string &path)
+    {
+        return g_PathHandles.emplace(path, g_PathHandles.size() + 1).first->second;
+    }
+
+    // An origin's path ("/user/hand/left/input/x"): the hand's path, device and input name.
+    bool SplitOrigin(VRInputValueHandle_t origin, std::string &hand, TrackedDeviceIndex_t &device, std::string &input)
+    {
+        for (const auto &entry : g_PathHandles)
+        {
+            if (entry.second != origin)
+                continue;
+            const std::string &path = entry.first;
+            const size_t at = path.find("/input/");
+            if (at == std::string::npos)
+                return false;
+            hand = path.substr(0, at);
+            input = path.substr(at + 7);
+            device = hand == "/user/hand/left" ? kLeftHand : hand == "/user/hand/right" ? kRightHand : k_unTrackedDeviceIndexInvalid;
+            return device != k_unTrackedDeviceIndexInvalid;
+        }
+        return false;
+    }
+
     HmdMatrix34_t PoseMatrix(const Pose &pose)
     {
         const float d = 3.14159265358979f / 180.0f;
@@ -790,14 +968,15 @@ namespace
 
         bool IsTrackedDeviceConnected(TrackedDeviceIndex_t index) override { return index < kDevices; }
 
-        uint32_t GetStringTrackedDeviceProperty(TrackedDeviceIndex_t, ETrackedDeviceProperty, char *value, uint32_t size, ETrackedPropertyError *error) override
+        uint32_t GetStringTrackedDeviceProperty(TrackedDeviceIndex_t device, ETrackedDeviceProperty property, char *value, uint32_t size, ETrackedPropertyError *error) override
         {
-            const char text[] = "Headless";
+            const bool hand = device == kLeftHand || device == kRightHand;
+            const std::string text = hand && property == Prop_ControllerType_String ? g_ControllerType : "Headless";
             if (error)
                 *error = TrackedProp_Success;
             if (value && size)
-                strncpy_s(value, size, text, _TRUNCATE);
-            return sizeof(text);
+                strncpy_s(value, size, text.c_str(), _TRUNCATE);
+            return (uint32_t)text.size() + 1;
         }
 
         bool PollNextEvent(VREvent_t *, uint32_t) override { return false; }
@@ -888,6 +1067,71 @@ namespace
         EVRInputError SetActionManifestPath(const char *path) override
         {
             Log("[input] action manifest %s", path);
+            LoadBindings(path);
+            return VRInputError_None;
+        }
+
+        // The input sources bound to the action in the default bindings; the rest of the array 0.
+        // SteamVR also reports none while its dashboard has the input (not simulated).
+        EVRInputError GetActionOrigins(VRActionSetHandle_t, VRActionHandle_t action, VRInputValueHandle_t *origins, uint32_t count) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            const auto name = g_ActionNames.find(action);
+            if (name == g_ActionNames.end())
+                return VRInputError_InvalidHandle;
+            for (uint32_t i = 0; i < count; ++i)
+                origins[i] = k_ulInvalidInputValueHandle;
+            const auto bound = g_Origins.find(Lower(name->second));
+            if (bound == g_Origins.end())
+                return VRInputError_None;
+            for (uint32_t i = 0; i < count && i < bound->second.size(); ++i)
+                origins[i] = PathHandle(bound->second[i]);
+            return VRInputError_None;
+        }
+
+        // The hand's path and device. No model component: SteamVR gives none for the Touch
+        // controllers (seen in Portal: Revolution VR); for other types unknown, none either.
+        EVRInputError GetOriginTrackedDeviceInfo(VRInputValueHandle_t origin, InputOriginInfo_t *info, uint32_t size) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            std::string hand, input;
+            TrackedDeviceIndex_t device;
+            if (!info || size < sizeof(InputOriginInfo_t) || !SplitOrigin(origin, hand, device, input))
+                return VRInputError_InvalidHandle;
+            memset(info, 0, sizeof(InputOriginInfo_t));
+            info->devicePath = PathHandle(hand);
+            info->trackedDeviceIndex = device;
+            return VRInputError_None;
+        }
+
+        // English names in SteamVR's style, "Right Hand Oculus Touch B Button" with all parts.
+        // Assumed, not taken from SteamVR: "Joystick" for Touch as in Portal: Revolution VR's log.
+        EVRInputError GetOriginLocalizedName(VRInputValueHandle_t origin, char *text, uint32_t size, int32_t sections) override
+        {
+            static const std::map<std::string, std::string> kInputs = {
+                { "a", "A Button" }, { "b", "B Button" }, { "x", "X Button" }, { "y", "Y Button" },
+                { "trigger", "Trigger" }, { "grip", "Grip" }, { "joystick", "Joystick" }, { "thumbstick", "Thumbstick" },
+                { "trackpad", "Trackpad" }, { "application_menu", "Menu" }, { "system", "System" },
+            };
+            static const std::map<std::string, std::string> kTypes = {
+                { "oculus_touch", "Oculus Touch" }, { "knuckles", "Index Controller" }, { "vive_cosmos_controller", "VIVE Cosmos Controller" },
+            };
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            std::string hand, input;
+            TrackedDeviceIndex_t device;
+            if (!text || !size || !SplitOrigin(origin, hand, device, input))
+                return VRInputError_InvalidHandle;
+            std::string name;
+            const auto add = [&name](const std::string &part) { name += (name.empty() ? "" : " ") + part; };
+            if (sections & VRInputString_Hand)
+                add(device == kLeftHand ? "Left Hand" : "Right Hand");
+            if (sections & VRInputString_ControllerType)
+                add(kTypes.count(g_ControllerType) ? kTypes.at(g_ControllerType) : g_ControllerType);
+            if (sections & VRInputString_InputSource)
+                add(kInputs.count(input) ? kInputs.at(input) : input);
+            if (name.size() + 1 > size)
+                return VRInputError_BufferTooSmall;
+            strcpy_s(text, size, name.c_str());
             return VRInputError_None;
         }
 
@@ -1511,7 +1755,9 @@ extern "C"
         std::call_once(g_Started, [] {
             if (const char *env = getenv("L4D2VR_HEADLESS_SIZE"))
                 sscanf_s(env, "%ux%u", &g_RenderWidth, &g_RenderHeight);
-            Log("[init] headless OpenVR runtime, render target %ux%u", g_RenderWidth, g_RenderHeight);
+            if (const char *env = getenv("L4D2VR_HEADLESS_CONTROLLER"))
+                g_ControllerType = env;
+            Log("[init] headless OpenVR runtime, render target %ux%u, controllers %s", g_RenderWidth, g_RenderHeight, g_ControllerType.c_str());
             std::thread(ControlServer).detach();
         });
         Log("[init] application type %d", (int)type);

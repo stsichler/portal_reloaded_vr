@@ -26,6 +26,8 @@ tools/headless/run.sh stop
 
 `run.sh screen` captures the invisible desktop, e.g. for message boxes of the game.
 
+The controllers are Touch controllers with the manifest's default bindings (button names for hints: `GetActionOrigins`, `GetOriginLocalizedName`; names assumed, not taken from SteamVR). Others: `L4D2VR_HEADLESS_CONTROLLER=knuckles` (or `vive_cosmos_controller`) before `run.sh start`.
+
 ## Commands (`ctl.py`, one per line; `ctl.py - < script`)
 
 | Command | Effect |
