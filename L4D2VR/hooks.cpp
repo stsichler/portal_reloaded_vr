@@ -400,6 +400,25 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	m_VR->m_RenderedNewFrame = true;
 }
 
+namespace
+{
+	// Adds the turn of a passage the view hasn't made yet to angles, as dRenderView will at the
+	// jump. Returns its yaw, 0 if none is pending.
+	float PendingPortalTurn(QAngle &angles)
+	{
+		VR *vr = Hooks::m_VR;
+		if (!vr->m_ApplyPortalRotationOffset)
+			return 0;
+		angles.y += vr->m_PortalRotationOffset.y;
+		if (vr->m_ApplyPitchAndRollPortalRotationOffset) {
+			angles.x += vr->m_PortalRotationOffset.x;
+			angles.z += vr->m_PortalRotationOffset.z;
+		}
+		angles.Normalize();
+		return vr->m_PortalRotationOffset.y;
+	}
+}
+
 bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime, CUserCmd *cmd)
 {
 	if (!cmd->command_number)
@@ -408,6 +427,11 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 	if (m_VR->m_IsVREnabled)
 	{
 		cmd->viewangles = m_VR->m_HmdAngAbs;
+		// The game turned the player at a portal, the view turns some frames later, when it has
+		// jumped through the portal too (dRenderView). Until then the commands already look and
+		// walk as after the turn: with the former direction they walked back into the portal, and
+		// slowly walking through, the player got stuck in it.
+		const float pendingYaw = PendingPortalTurn(cmd->viewangles);
 
 		// Keyboard movement is relative to the view angles (the head). The walk stick walks along
 		// WalkYaw (its controller, or the head with HeadOrientedWalking), as in Portal: Revolution VR.
@@ -416,7 +440,7 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 		if (m_VR->GetAnalogActionData(m_VR->m_ActionWalk, analogActionData)) {
 			const float stickForward = analogActionData.y * MAX_LINEAR_SPEED, stickSide = analogActionData.x * MAX_LINEAR_SPEED;
 			// Source: forward = (cos yaw, sin yaw), right = (sin yaw, -cos yaw).
-			const float d = DEG2RAD(m_VR->WalkYaw() - cmd->viewangles.y);
+			const float d = DEG2RAD(m_VR->WalkYaw() + pendingYaw - cmd->viewangles.y);
 			forward += stickForward * cosf(d) + stickSide * sinf(d);
 			side += -stickForward * sinf(d) + stickSide * cosf(d);
 

@@ -167,7 +167,11 @@ void Roomscale::Move(float viewYaw, float &forward, float &side)
     state.direction = offset * (1.0f / distance);
     state.lastCommand = std::chrono::steady_clock::now();
     const float speed = std::clamp(distance * kSpeedPerDistance, kMinSpeed, (float)MAX_LINEAR_SPEED);
-    TurnMove(speed, 0, RAD2DEG(std::atan2(offset.y, offset.x)), viewYaw, forward, side);
+    // The head's offset is in the view's world, which turns at a portal only when the view jumps;
+    // the player is turned already (see dCreateMove).
+    VR *vr = Hooks::m_VR;
+    const float pendingYaw = vr->m_ApplyPortalRotationOffset ? vr->m_PortalRotationOffset.y : 0;
+    TurnMove(speed, 0, RAD2DEG(std::atan2(offset.y, offset.x)) + pendingYaw, viewYaw, forward, side);
 }
 
 bool Roomscale::Update(const Vector &eyes)
