@@ -42,8 +42,8 @@ The controllers are Touch controllers with the manifest's default bindings (butt
 | `scroll N` | the thumbstick of the pointing controller, N notches (+ up) |
 | `wait N` | wait for N frames |
 | `fps N` | frame rate of the simulated headset (default 90) |
-| `screenshot NAME [scale]` | next submitted eyes and visible overlays as PNG (default half size); `_window`: the back buffer at full size, which the window would show scaled to its size (vsync-free, unscaled) |
-| `status`, `actions` | frame, overlays; known actions |
+| `screenshot NAME [scale]` | next submitted eyes and visible overlays as PNG (default half size); overlays with alpha, the menu as `_overlay`, others as `_overlay_KEY`; head-locked ones (HUD) also drawn into the eyes where they are; `_window`: the back buffer at full size, which the window would show scaled to its size (vsync-free, unscaled) |
+| `status`, `actions` | frame, overlays (`@x,y,z` standing, `@head:x,y,z,wWIDTH` head-locked); known actions |
 | `con COMMAND` | console command to the game (`-netconport`) |
 | `sleep S` | wait S seconds (scripts only) |
 

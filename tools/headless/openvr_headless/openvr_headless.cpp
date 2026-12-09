@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <condition_variable>
 #include <cstdarg>
@@ -134,6 +135,11 @@ namespace
         uint32_t rawWidth = 0, rawHeight = 0;
         bool hasTransform = false;
         bool headRelative = false; // transform relative to the HMD (e.g. a vignette)
+        bool premultiplied = false; // VROverlayFlags_IsPremultiplied
+        // A head-relative overlay's texture read for the pending screenshot (RGBA, full size):
+        // drawn into its eyes in place (CompositeTextureOverlay).
+        std::vector<uint8_t> shotPixels;
+        uint32_t shotWidth = 0, shotHeight = 0;
         HmdMatrix34_t transform{};
         float widthInMeters = 1.0f;
         float alpha = 1.0f;
@@ -467,15 +473,15 @@ namespace
         Put32(png, Crc(body.data(), body.size()));
     }
 
-    // RGB, 8 bit, zlib with stored (uncompressed) blocks: no dependencies.
-    bool WritePng(const std::string &path, const std::vector<uint8_t> &rgb, uint32_t width, uint32_t height)
+    // RGB (or RGBA with channels 4), 8 bit, zlib with stored (uncompressed) blocks: no dependencies.
+    bool WritePng(const std::string &path, const std::vector<uint8_t> &rgb, uint32_t width, uint32_t height, int channels = 3)
     {
         std::vector<uint8_t> raw;
-        raw.reserve((size_t)(width * 3 + 1) * height);
+        raw.reserve((size_t)(width * channels + 1) * height);
         for (uint32_t y = 0; y < height; ++y)
         {
             raw.push_back(0);
-            raw.insert(raw.end(), rgb.begin() + (size_t)y * width * 3, rgb.begin() + (size_t)(y + 1) * width * 3);
+            raw.insert(raw.end(), rgb.begin() + (size_t)y * width * channels, rgb.begin() + (size_t)(y + 1) * width * channels);
         }
         std::vector<uint8_t> z = { 0x78, 0x01 };
         uint32_t a = 1, b = 0;
@@ -504,7 +510,7 @@ namespace
         std::vector<uint8_t> header;
         Put32(header, width);
         Put32(header, height);
-        header.insert(header.end(), { 8, 2, 0, 0, 0 });
+        header.insert(header.end(), { 8, (uint8_t)(channels == 4 ? 6 : 2), 0, 0, 0 });
         Chunk(png, "IHDR", header);
         Chunk(png, "IDAT", z);
         Chunk(png, "IEND", {});
@@ -521,7 +527,8 @@ namespace
 
     // Copies a submitted Vulkan texture into host memory on the queue the application passed,
     // as the real runtime does in Submit. The image is read in its current layout (GENERAL).
-    std::string ReadVulkanTexture(const VRVulkanTextureData_t &tex, std::vector<uint8_t> &rgb, uint32_t &width, uint32_t &height, int scale)
+    // channels 4: RGBA.
+    std::string ReadVulkanTexture(const VRVulkanTextureData_t &tex, std::vector<uint8_t> &rgb, uint32_t &width, uint32_t &height, int scale, int channels = 3)
     {
         static HMODULE vulkan = LoadLibraryA("vulkan-1.dll");
         if (!vulkan)
@@ -639,12 +646,13 @@ namespace
             scale = std::max(1, scale);
             width = tex.m_nWidth / scale;
             height = tex.m_nHeight / scale;
-            rgb.assign((size_t)width * height * 3, 0);
+            channels = channels == 4 ? 4 : 3;
+            rgb.assign((size_t)width * height * channels, 0);
             const int r = bgra ? 2 : 0, b = bgra ? 0 : 2;
             for (uint32_t y = 0; y < height; ++y)
                 for (uint32_t x = 0; x < width; ++x)
                 {
-                    uint32_t sum[3] = { 0, 0, 0 };
+                    uint32_t sum[4] = { 0, 0, 0, 0 };
                     for (int sy = 0; sy < scale; ++sy)
                         for (int sx = 0; sx < scale; ++sx)
                         {
@@ -652,9 +660,10 @@ namespace
                             sum[0] += p[r];
                             sum[1] += p[1];
                             sum[2] += p[b];
+                            sum[3] += p[3];
                         }
-                    uint8_t *out = &rgb[((size_t)y * width + x) * 3];
-                    for (int c = 0; c < 3; ++c)
+                    uint8_t *out = &rgb[((size_t)y * width + x) * channels];
+                    for (int c = 0; c < channels; ++c)
                         out[c] = (uint8_t)(sum[c] / (scale * scale));
                 }
             vkUnmapMemory(device, memory);
@@ -841,6 +850,61 @@ namespace
         return "err no visible overlay with mouse input";
     }
 
+    // Draws a head-relative overlay with a texture (e.g. the HUD) into an eye image where it is: a
+    // flat quad (no curvature), sampled bilinearly from shotPixels within its texture bounds. The
+    // eye's axes are the head's, side meters along its x (g_Mutex held).
+    void CompositeTextureOverlay(const Overlay &overlay, float side, float tanHalfX, float tanHalfY, std::vector<uint8_t> &rgb, uint32_t width, uint32_t height)
+    {
+        float quadWidth, quadHeight;
+        if (!OverlaySize(overlay, quadWidth, quadHeight))
+            return;
+        const HmdMatrix34_t &m = overlay.transform;
+        const float center[3] = { m.m[0][3] - side, m.m[1][3], m.m[2][3] };
+        const float axisX[3] = { m.m[0][0], m.m[1][0], m.m[2][0] }, axisY[3] = { m.m[0][1], m.m[1][1], m.m[2][1] };
+        const float normal[3] = { m.m[0][2], m.m[1][2], m.m[2][2] };
+        auto dot = [](const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        const float centerAlongNormal = dot(center, normal);
+        const VRTextureBounds_t &bounds = overlay.bounds;
+        const uint32_t tw = overlay.shotWidth, th = overlay.shotHeight;
+        auto texel = [&](int x, int y, int c) { return overlay.shotPixels[((size_t)std::clamp(y, 0, (int)th - 1) * tw + std::clamp(x, 0, (int)tw - 1)) * 4 + c] / 255.0f; };
+        int minX = INT_MAX, minY = INT_MAX, maxX = -1, maxY = -1;
+        for (uint32_t y = 0; y < height; ++y)
+            for (uint32_t x = 0; x < width; ++x)
+            {
+                const float ray[3] = { (2 * (x + 0.5f) / width - 1) * tanHalfX, -(2 * (y + 0.5f) / height - 1) * tanHalfY, -1 };
+                const float along = dot(ray, normal);
+                if (fabsf(along) < 1e-6f)
+                    continue;
+                const float t = centerAlongNormal / along;
+                if (t <= 0)
+                    continue;
+                const float hit[3] = { ray[0] * t - center[0], ray[1] * t - center[1], ray[2] * t - center[2] };
+                const float u = dot(hit, axisX) / quadWidth + 0.5f, v = 0.5f - dot(hit, axisY) / quadHeight;
+                if (u < 0 || u >= 1 || v < 0 || v >= 1)
+                    continue;
+                const float tx = (bounds.uMin + u * (bounds.uMax - bounds.uMin)) * tw - 0.5f;
+                const float ty = (bounds.vMin + v * (bounds.vMax - bounds.vMin)) * th - 0.5f;
+                const int x0 = (int)floorf(tx), y0 = (int)floorf(ty);
+                const float fx = tx - x0, fy = ty - y0;
+                float src[4];
+                for (int c = 0; c < 4; ++c)
+                    src[c] = (texel(x0, y0, c) * (1 - fx) + texel(x0 + 1, y0, c) * fx) * (1 - fy) + (texel(x0, y0 + 1, c) * (1 - fx) + texel(x0 + 1, y0 + 1, c) * fx) * fy;
+                const float a = src[3] * overlay.alpha;
+                if (a <= 0 && overlay.premultiplied && src[0] + src[1] + src[2] <= 0)
+                    continue;
+                uint8_t *dst = &rgb[((size_t)y * width + x) * 3];
+                for (int c = 0; c < 3; ++c)
+                {
+                    const float color = overlay.premultiplied ? src[c] * overlay.alpha : src[c] * a;
+                    dst[c] = (uint8_t)std::clamp(dst[c] * (1 - a) + color * 255.0f + 0.5f, 0.0f, 255.0f);
+                }
+                minX = (std::min)(minX, (int)x), maxX = (std::max)(maxX, (int)x);
+                minY = (std::min)(minY, (int)y), maxY = (std::max)(maxY, (int)y);
+            }
+        Log("[shot] overlay %s in the %s eye: quad %.3f x %.3f m at %.3f, %.3f, %.3f of the head, content x %d..%d, y %d..%d of %ux%u",
+            overlay.key.c_str(), side < 0 ? "left" : "right", quadWidth, quadHeight, m.m[0][3], m.m[1][3], m.m[2][3], minX, maxX, minY, maxY, width, height);
+    }
+
     // Draws the visible overlays set with SetOverlayRaw (e.g. an aim dot) into an eye image, as the
     // compositor would show them. Assumes the eye image is a symmetric frustum covering the whole
     // field of view (as the mod renders it; the bounds of Submit only crop it). Each overlay is
@@ -861,6 +925,11 @@ namespace
         for (const Overlay *drawn : sorted)
         {
             const Overlay &overlay = *drawn;
+            if (overlay.visible && overlay.hasTransform && overlay.headRelative && !overlay.shotPixels.empty())
+            {
+                CompositeTextureOverlay(overlay, side, tanHalfX, tanHalfY, rgb, width, height);
+                continue;
+            }
             if (!overlay.visible || overlay.raw.empty() || !overlay.hasTransform)
                 continue;
             float center[3];
@@ -897,7 +966,8 @@ namespace
     }
 
     // Saves a texture for the pending screenshot (g_Mutex held); an eye gets the raw overlays.
-    void SaveTexture(const Texture_t *texture, const std::string &part, int eye = -1)
+    // An overlay (channels 4) is saved with its alpha.
+    void SaveTexture(const Texture_t *texture, const std::string &part, int eye = -1, int channels = 3)
     {
         const std::string file = "headless\\" + g_Shot.name + "_" + part + ".png";
         if (!texture || texture->eType != TextureType_Vulkan || !texture->handle)
@@ -907,12 +977,12 @@ namespace
         }
         std::vector<uint8_t> rgb;
         uint32_t width = 0, height = 0;
-        const std::string error = ReadVulkanTexture(*(const VRVulkanTextureData_t *)texture->handle, rgb, width, height, g_Shot.scale);
+        const std::string error = ReadVulkanTexture(*(const VRVulkanTextureData_t *)texture->handle, rgb, width, height, g_Shot.scale, channels);
         if (error.empty() && eye >= 0)
             CompositeRawOverlays((EVREye)eye, rgb, width, height);
         if (!error.empty())
             g_Shot.errors.push_back(part + ": " + error);
-        else if (!WritePng(file, rgb, width, height))
+        else if (!WritePng(file, rgb, width, height, channels))
             g_Shot.errors.push_back(part + ": can't write " + file);
         else
             g_Shot.files.push_back(file);
@@ -1052,10 +1122,24 @@ namespace
             std::lock_guard<std::mutex> lock(g_Mutex);
             if (g_Shot.pending && !g_Shot.eyeDone[eye])
             {
+                // Visible overlays with a texture: the menu as _overlay, others as _overlay_KEY, with
+                // alpha; head-relative ones are also drawn into the eyes.
                 if (eye == Eye_Left)
-                    for (auto &overlay : g_Overlays)
-                        if (overlay.second.visible && overlay.second.hasTexture)
-                            SaveTexture(&overlay.second.texture, "overlay");
+                    for (auto &entry : g_Overlays)
+                    {
+                        Overlay &overlay = entry.second;
+                        overlay.shotPixels.clear();
+                        if (!overlay.visible || !overlay.hasTexture)
+                            continue;
+                        SaveTexture(&overlay.texture, overlay.key == "MenuOverlayKey" ? "overlay" : "overlay_" + overlay.key, -1, 4);
+                        if (overlay.headRelative && overlay.texture.eType == TextureType_Vulkan && overlay.texture.handle)
+                        {
+                            const std::string error = ReadVulkanTexture(*(const VRVulkanTextureData_t *)overlay.texture.handle, overlay.shotPixels,
+                                overlay.shotWidth, overlay.shotHeight, 1, 4);
+                            if (!error.empty())
+                                overlay.shotPixels.clear();
+                        }
+                    }
                 SaveTexture(texture, eye == Eye_Left ? "left" : "right", eye);
                 g_Shot.eyeDone[eye] = true;
                 FinishShotIfDone();
@@ -1399,8 +1483,14 @@ namespace
             return error == VROverlayError_None ? "VROverlayError_None" : "VROverlayError (headless)";
         }
 
-        // Accepted and ignored: placement and look of overlays don't matter without a headset.
-        EVROverlayError SetOverlayFlag(VROverlayHandle_t, VROverlayFlags, bool) override { return VROverlayError_None; }
+        // Only IsPremultiplied matters (CompositeTextureOverlay); others are accepted and ignored.
+        EVROverlayError SetOverlayFlag(VROverlayHandle_t handle, VROverlayFlags flag, bool enabled) override
+        {
+            if (flag != VROverlayFlags_IsPremultiplied)
+                return VROverlayError_None;
+            const bool premultiplied = enabled;
+            return Set(handle, [premultiplied](Overlay &overlay) { overlay.premultiplied = premultiplied; });
+        }
         EVROverlayError SetOverlayInputMethod(VROverlayHandle_t handle, VROverlayInputMethod method) override
         {
             return Set(handle, [&](Overlay &overlay) { overlay.mouseInput = method == VROverlayInputMethod_Mouse; });
@@ -1644,6 +1734,10 @@ namespace
                 if (overlay.second.hasTransform && !overlay.second.headRelative)
                     out << "@" << overlay.second.transform.m[0][3] << "," << overlay.second.transform.m[1][3] << ","
                         << overlay.second.transform.m[2][3];
+                // A head-relative one: where in the head's space, and its width in meters.
+                if (overlay.second.hasTransform && overlay.second.headRelative)
+                    out << "@head:" << overlay.second.transform.m[0][3] << "," << overlay.second.transform.m[1][3] << ","
+                        << overlay.second.transform.m[2][3] << ",w" << overlay.second.widthInMeters;
             }
             return out.str();
         }
