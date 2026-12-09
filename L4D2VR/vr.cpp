@@ -1306,14 +1306,14 @@ Vector VR::GetViewOriginRight(Vector setupOrigin)
 }
 
 // The hand can reach through a wall or a portal while the player's eyes in the game are still in
-// front of it. If something is between the eyes and the aim start, the shot starts at the eyes, so
+// front of it. If something is between the eyes and the muzzle, the shot starts at the eyes, so
 // that it can't land behind the wall (as in Revolution). Aim dot and laser are off then.
 void VR::UpdateShotStart(uint32_t *localPlayer)
 {
     CGameTrace trace;
     Ray_t ray;
     CTraceFilterSkipNPCsAndPlayers tracefilter((IHandleEntity*)localPlayer, 0);
-    ray.Init(m_SetupOrigin, GetAimStart());
+    ray.Init(m_SetupOrigin, GetMuzzle());
     m_Game->m_EngineTrace->TraceRay(ray, MASK_SHOT | MASK_SHOT_HULL, &tracefilter, &trace);
 
     const bool blocked = trace.fraction < 1.0f;
