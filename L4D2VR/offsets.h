@@ -66,6 +66,12 @@ public:
     // GetClientMode(): returns g_pClientMode[active split screen slot]; the offset points at the array address
     Offset g_pClientMode =               { "client.dll", 0x286AC3, "8B 0D ? ? ? ? 8B 01 8B 90 ? ? ? ? FF D2 8B 04 85 ? ? ? ? C3 CC CC CC CC CC CC CC CC B8 ? ? ? ?", 19 };
     Offset CalcViewModelView =           { "client.dll", 0x279E40, "55 8B EC 83 EC 34 53 8B D9 80 BB" };
+    // C_BaseViewModel::CalcViewModelLag(origin, angles, originalAngles), vtable [226] of
+    // C_BaseViewModel (C_PredictedViewModel's [226] at rva 0x192370 only jumps here). Called by
+    // C_BaseViewModel::CalcViewModelView ([227], rva 0x50df0, call [edx+0x388]), which the player's
+    // CalcViewModelView above calls via [edx+0x38c]. Reads m_vecLastFacing at this+0xdb8 and
+    // gpGlobals->frametime (+0x10); ret 0xc.
+    Offset CalcViewModelLag =            { "client.dll", 0x51090, "53 8B DC 83 EC 08 83 E4 F0 83 C4 04 55 8B 6B 04 89 6C 24 04 8B EC 83 EC 3C 56 6A 00 6A 00 8D 45 E8 8B F1 8B 4B 0C 50 51 E8 ? ? ? ? 8B 15 ? ? ? ? F3 0F 10 42 10" };
     Offset CreateMove =                  { "client.dll", 0x276AC0, "55 8B EC A1 ? ? ? ? 83 EC 0C 83 78 30 00 56 8B 75 0C 57 8B F9 74 43" };
 
     //Offset WriteUsercmdDeltaToBuffer =   { "client.dll", 0x134790, "55 8B EC 83 EC 60 0F 57 C0 8B 55 0C" }; //

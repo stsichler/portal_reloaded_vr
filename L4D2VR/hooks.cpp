@@ -67,6 +67,7 @@ Hooks::Hooks(Game *game)
 
 	//hkGetRenderTarget.enableHook();
 	hkCalcViewModelView.enableHook();
+	hkCalcViewModelLag.enableHook();
 
 	hkProcessUsercmds.enableHook();
 	hkReadUsercmd.enableHook();
@@ -121,6 +122,7 @@ int Hooks::initSourceHooks()
 
 	LPVOID calcViewModelViewAddr = (LPVOID)(m_Game->m_Offsets->CalcViewModelView.address);
 	hkCalcViewModelView.createHook(calcViewModelViewAddr, &dCalcViewModelView);
+	hkCalcViewModelLag.createHook((LPVOID)(m_Game->m_Offsets->CalcViewModelLag.address), &dCalcViewModelLag);
 
 	LPVOID ProcessUsercmdsAddr = (LPVOID)(m_Game->m_Offsets->ProcessUsercmds.address);
 	hkProcessUsercmds.createHook(ProcessUsercmdsAddr, &dProcessUsercmds);
@@ -492,6 +494,15 @@ void __fastcall Hooks::dCalcViewModelView(void *ecx, void *edx, const Vector &ey
 
 
 	return hkCalcViewModelView.fOriginal(ecx, vecNewOrigin, vecNewAngles);
+}
+
+// The game's lag lets the gun drift after the hand and shifts it with its pitch. In VR the gun stays
+// in the hand: the lag also shifted it by up to 20 cm at a portal, where it's placed several times
+// per frame with angles turned by the portal (PortalView). As in Portal: Revolution VR.
+void __fastcall Hooks::dCalcViewModelLag(void *ecx, void *edx, Vector &origin, QAngle &angles, QAngle &originalAngles)
+{
+	if (!m_VR->m_IsVREnabled)
+		hkCalcViewModelLag.fOriginal(ecx, origin, angles, originalAngles);
 }
 
 float __fastcall Hooks::dProcessUsercmds(void *ecx, void *edx, edict_t *player, void *buf, int numcmds, int totalcmds, int dropped_packets, bool ignore, bool paused)
