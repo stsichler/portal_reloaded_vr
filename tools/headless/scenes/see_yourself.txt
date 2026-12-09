@@ -1,0 +1,19 @@
+# sp_a1_pr_map_003 with the portal gun; the player sees the player model from behind: the blue
+# portal on the wall in front (facing -x), the orange one in the air 126 units behind the player
+# (facing +x). The player stands 150 units in front of the blue one, looking at it (+x).
+# Use: tools/headless/ctl.py - < tools/headless/scenes/see_yourself.txt
+con map sp_a1_pr_map_003
+sleep 35
+wait 30
+# map loading turns cheats off
+con sv_cheats 1
+con give_portalgun
+con upgrade_portalgun
+con sv_portal_placement_never_fail 1
+sleep 2
+con portal_place 0 0 -144.031 -4426 -68.387 0 180 0
+con portal_place 0 1 -420 -4426 -68.387 0 0 0
+con setpos -294 -4426 -116
+hmd 0 1.6 0 0 0 0
+hand right 0.2 1.3 -0.3 0 0 0
+wait 60
