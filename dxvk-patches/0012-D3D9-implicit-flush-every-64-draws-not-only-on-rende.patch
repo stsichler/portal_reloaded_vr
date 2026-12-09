@@ -1,0 +1,51 @@
+From c65482f1bb20b254f1d34ec05f22734394e1eab7 Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Thu, 10 Dec 2026 00:09:14 +0100
+Subject: [PATCH] D3D9: implicit flush every 64 draws, not only on render
+ target changes
+
+The portals of Portal use the stencil, so a whole eye went to the GPU at
+once, which finished it ms after the CPU; the VR submit waits for that.
+FlushImplicit keeps its minimum interval. Headset with portals: about
+half the frames make 90 Hz instead of none.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/d3d9/d3d9_device.cpp | 8 ++++++++
+ src/d3d9/d3d9_device.h   | 1 +
+ 2 files changed, 9 insertions(+)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 4c3fe6eb..5bcb6daa 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -6208,6 +6208,14 @@ namespace dxvk {
+ 
+ 
+   void D3D9DeviceEx::PrepareDraw(D3DPRIMITIVETYPE PrimitiveType) {
++    // VR: the GPU starts on the eyes while they are still recorded. Otherwise only a render target
++    // change flushes, and the portals of Portal use the stencil: the GPU got a whole eye at once and
++    // finished it ms after the CPU (FlushImplicit keeps its minimum interval).
++    if (++m_drawsSinceFlushCheck >= 64) {
++      m_drawsSinceFlushCheck = 0;
++      FlushImplicit(FALSE);
++    }
++
+     if (unlikely(m_activeHazardsRT != 0)) {
+       EmitCs([](DxvkContext* ctx) {
+         ctx->emitRenderTargetReadbackBarrier();
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index c63a8d26..ef609f2d 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -1285,6 +1285,7 @@ namespace dxvk {
+     DxvkCsChunkPool                 m_csChunkPool;
+     dxvk::high_resolution_clock::time_point m_lastFlush
+       = dxvk::high_resolution_clock::now();
++    uint32_t                        m_drawsSinceFlushCheck = 0;
+     DxvkCsThread                    m_csThread;
+     DxvkCsChunkRef                  m_csChunk;
+     uint64_t                        m_csSeqNum = 0ull;
+-- 
+2.43.0
+
