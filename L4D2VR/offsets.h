@@ -72,6 +72,11 @@ public:
     // CalcViewModelView above calls via [edx+0x38c]. Reads m_vecLastFacing at this+0xdb8 and
     // gpGlobals->frametime (+0x10); ret 0xc.
     Offset CalcViewModelLag =            { "client.dll", 0x51090, "53 8B DC 83 EC 08 83 E4 F0 83 C4 04 55 8B 6B 04 89 6C 24 04 8B EC 83 EC 3C 56 6A 00 6A 00 8D 45 E8 8B F1 8B 4B 0C 50 51 E8 ? ? ? ? 8B 15 ? ? ? ? F3 0F 10 42 10" };
+    // CParticleMgr::Simulate(frameTime), __thiscall, ret 4: moves the particles to their control
+    // points. Only caller: CHLClient::FrameStageNotify at render start (call at rva 0xd6241, 0x22
+    // after pushing "ParticleMgr()->Simulate" for the profiler), after SetUpView has placed the gun
+    // (CalcViewModelView) and long before RenderView. this = ParticleMgr() (rva 0x1777e0).
+    Offset ParticleSimulate =            { "client.dll", 0x177810, "55 8B EC 83 79 60 00 C7 05 ? ? ? ? 00 00 00 00 74 10 F3 0F 10 45 08" };
     Offset CreateMove =                  { "client.dll", 0x276AC0, "55 8B EC A1 ? ? ? ? 83 EC 0C 83 78 30 00 56 8B 75 0C 57 8B F9 74 43" };
 
     //Offset WriteUsercmdDeltaToBuffer =   { "client.dll", 0x134790, "55 8B EC 83 EC 60 0F 57 C0 8B 55 0C" }; //

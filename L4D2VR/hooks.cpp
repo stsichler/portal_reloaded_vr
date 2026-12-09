@@ -104,6 +104,7 @@ Hooks::Hooks(Game *game)
 	//hkGetRenderTarget.enableHook();
 	hkCalcViewModelView.enableHook();
 	hkCalcViewModelLag.enableHook();
+	hkParticleSimulate.enableHook();
 
 	hkProcessUsercmds.enableHook();
 	hkReadUsercmd.enableHook();
@@ -159,6 +160,7 @@ int Hooks::initSourceHooks()
 	LPVOID calcViewModelViewAddr = (LPVOID)(m_Game->m_Offsets->CalcViewModelView.address);
 	hkCalcViewModelView.createHook(calcViewModelViewAddr, &dCalcViewModelView);
 	hkCalcViewModelLag.createHook((LPVOID)(m_Game->m_Offsets->CalcViewModelLag.address), &dCalcViewModelLag);
+	hkParticleSimulate.createHook((LPVOID)(m_Game->m_Offsets->ParticleSimulate.address), &dParticleSimulate);
 
 	LPVOID ProcessUsercmdsAddr = (LPVOID)(m_Game->m_Offsets->ProcessUsercmds.address);
 	hkProcessUsercmds.createHook(ProcessUsercmdsAddr, &dProcessUsercmds);
@@ -306,13 +308,13 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		return;
 	}
 
-	// The eyes with the poses SteamVR gave after the frame before (frame_submit.cpp); RenderAhead:
-	// with the newest there are, without waiting. Tracking and the guns anew in any case: the game
-	// placed them before (CalcViewModelView), with the poses of the frame before and without a snap
-	// turn of this frame (ProcessInput, after VR::Update's UpdateTracking): a frame late.
-	m_VR->TakeNewPoses(!m_VR->m_RenderAhead);
-	m_VR->UpdateTracking();
-	PortalView::PlaceViewModelsAgain(m_VR);
+	// The poses of the frame came before the particles (dParticleSimulate). Newer ones still (only
+	// RenderAhead) for the eyes and the gun; its effects stay as they were simulated.
+	if (m_VR->TakeNewPoses(!m_VR->m_RenderAhead))
+	{
+		m_VR->UpdateTracking();
+		PortalView::PlaceViewModelsAgain(m_VR);
+	}
 
 	//VPanel* g_pFullscreenRootPanel = *(VPanel**)(m_Game->m_Offsets->g_pFullscreenRootPanel.address);
 
@@ -551,6 +553,21 @@ void __fastcall Hooks::dCalcViewModelLag(void *ecx, void *edx, Vector &origin, Q
 {
 	if (!m_VR->m_IsVREnabled)
 		hkCalcViewModelLag.fOriginal(ecx, origin, angles, originalAngles);
+}
+
+// The poses of the frame (frame_submit.cpp: those SteamVR gave after the frame before), before the
+// particles move: the gun (placed just before by SetUpView), its light effects, the laser and the
+// eyes all with the same poses, a snap turn of this frame included. Done in RenderView, the gun's
+// effects and the laser were a frame behind the gun.
+void __fastcall Hooks::dParticleSimulate(void *ecx, void *edx, float frameTime)
+{
+	if (m_VR->m_IsVREnabled && m_Game->m_EngineClient->IsInGame() && !m_Game->m_VguiSurface->IsCursorVisible())
+	{
+		m_VR->TakeNewPoses(!m_VR->m_RenderAhead);
+		m_VR->UpdateTracking();
+		PortalView::PlaceViewModelsAgain(m_VR);
+	}
+	hkParticleSimulate.fOriginal(ecx, frameTime);
 }
 
 float __fastcall Hooks::dProcessUsercmds(void *ecx, void *edx, edict_t *player, void *buf, int numcmds, int totalcmds, int dropped_packets, bool ignore, bool paused)
