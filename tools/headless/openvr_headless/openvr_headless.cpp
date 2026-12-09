@@ -172,6 +172,22 @@ namespace
         bool eyeDone[2] = { false, false };
         bool windowDone = false; // the back buffer (HeadlessSaveWindowShot)
     } g_Shot;
+    // Recording (record/recorded): every submitted pair of eyes of the next frames, kept in memory
+    // and written afterwards, so that the frame rate stays as it is (g_Mutex).
+    struct RecordedFrame
+    {
+        uint64_t frame = 0;
+        uint32_t width = 0, height = 0;
+        std::vector<uint8_t> eye[2];
+    };
+    struct Recording
+    {
+        std::string name;
+        int scale = 4;
+        int remaining = 0;
+        std::vector<RecordedFrame> frames;
+        std::vector<std::string> errors;
+    } g_Record;
     // dxvk asks for window shots (patched d3d9.dll): screenshots wait for the back buffer too.
     std::atomic<bool> g_WindowShots{ false };
 
@@ -1391,6 +1407,21 @@ namespace
                 g_Shot.eyeDone[eye] = true;
                 FinishShotIfDone();
             }
+            if (g_Record.remaining > 0 && texture && texture->eType == TextureType_Vulkan && texture->handle)
+            {
+                if (eye == Eye_Left || g_Record.frames.empty())
+                {
+                    g_Record.frames.emplace_back();
+                    g_Record.frames.back().frame = g_Frame;
+                }
+                RecordedFrame &recorded = g_Record.frames.back();
+                const std::string error = ReadVulkanTexture(*(const VRVulkanTextureData_t *)texture->handle, recorded.eye[eye],
+                    recorded.width, recorded.height, g_Record.scale);
+                if (!error.empty())
+                    g_Record.errors.push_back(error);
+                if (eye == Eye_Right && --g_Record.remaining == 0)
+                    g_Changed.notify_all();
+            }
             return VRCompositorError_None;
         }
 
@@ -1923,6 +1954,46 @@ namespace
                 reply += " " + file;
             for (const auto &error : g_Shot.errors)
                 reply += " [" + error + "]";
+            return reply;
+        }
+        if (cmd == "record")
+        {
+            std::string name;
+            int frames = 0, scale = 4;
+            if (!(in >> name >> frames) || frames <= 0)
+                return "err record NAME FRAMES [scale]";
+            in >> scale;
+            g_Record = Recording();
+            g_Record.name = name;
+            g_Record.scale = (std::max)(scale, 1);
+            g_Record.remaining = frames;
+            return "ok";
+        }
+        if (cmd == "recorded")
+        {
+            if (!g_Changed.wait_for(lock, std::chrono::seconds(60), [] { return g_Record.remaining <= 0; }))
+            {
+                g_Record.remaining = 0;
+                return "err not all frames submitted, " + std::to_string(g_Record.frames.size()) + " recorded";
+            }
+            CreateDirectoryA("headless", nullptr);
+            int written = 0;
+            for (size_t i = 0; i < g_Record.frames.size(); ++i)
+            {
+                const RecordedFrame &recorded = g_Record.frames[i];
+                char number[16];
+                snprintf(number, sizeof(number), "%03zu", i);
+                for (int eye = 0; eye < 2; ++eye)
+                    if (!recorded.eye[eye].empty() &&
+                        WritePng("headless\\" + g_Record.name + "_" + number + (eye == 0 ? "_left.png" : "_right.png"), recorded.eye[eye], recorded.width, recorded.height))
+                        ++written;
+            }
+            std::string reply = "ok " + std::to_string(written) + " images, frames";
+            for (const auto &recorded : g_Record.frames)
+                reply += " " + std::to_string(recorded.frame);
+            for (const auto &error : g_Record.errors)
+                reply += " [" + error + "]";
+            g_Record = Recording();
             return reply;
         }
         if (cmd == "laser")
