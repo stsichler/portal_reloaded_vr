@@ -676,6 +676,251 @@ namespace
         return error;
     }
 
+    // ---------------------------------------------------------------- stale check
+
+    // L4D2VR_HEADLESS_STALECHECK=1: whether a submitted eye is finished when Submit is called. Each
+    // eye is read twice: first at once, not ordered after the game's work (on dxvk's transfer queue),
+    // as SteamVR under Linux apparently reads it (without a wait for the GPU it showed old frames and
+    // white time portals, 74b7ecb); then ordered after that work (graphics queue): the finished eye.
+    // Different contents count as stale. The transfer queue reads the image without an ownership
+    // transfer (undefined by the spec, works on NVIDIA). Submit runs while the mod has dxvk's queues
+    // locked (D3D9VR::BeginSubmit). Moving views only: a still view looks the same when stale.
+    class StaleCheck
+    {
+    public:
+        const bool enabled = getenv("L4D2VR_HEADLESS_STALECHECK") && atoi(getenv("L4D2VR_HEADLESS_STALECHECK")) != 0;
+        std::atomic<uint64_t> checked{ 0 }, stale{ 0 };
+        std::string error;
+
+        void Check(EVREye eye, const VRVulkanTextureData_t &tex)
+        {
+            if (!error.empty() || (!ready && !Init(tex)))
+                return;
+            const VkFormat format = (VkFormat)tex.m_nFormat;
+            if (format != VK_FORMAT_B8G8R8A8_UNORM && format != VK_FORMAT_B8G8R8A8_SRGB &&
+                format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R8G8B8A8_SRGB)
+                return;
+            if (tex.m_nSampleCount > 1 || (VkDevice)tex.m_pDevice != device)
+                return;
+            const VkDeviceSize size = (VkDeviceSize)tex.m_nWidth * tex.m_nHeight * 4;
+            if (size != bufferSize && !Allocate(size))
+                return;
+
+            Copy(read[0], transfer, tex);
+            Copy(read[1], graphics, tex);
+
+            const uint32_t *a = (const uint32_t *)read[0].mapped, *b = (const uint32_t *)read[1].mapped;
+            const size_t count = (size_t)(size / 4);
+            size_t differ = 0, sampled = 0;
+            for (size_t i = 0; i < count; i += 7, ++sampled)
+                differ += a[i] != b[i];
+            ++checked;
+            if (differ)
+            {
+                const uint64_t n = ++stale;
+                if (n <= 20)
+                    Log("[stale] frame %llu %s eye: %.1f %% of the pixels not finished at Submit", (unsigned long long)g_Frame,
+                        eye == Eye_Left ? "left" : "right", 100.0 * differ / sampled);
+            }
+        }
+
+    private:
+        struct Readback
+        {
+            VkBuffer buffer = VK_NULL_HANDLE;
+            VkDeviceMemory memory = VK_NULL_HANDLE;
+            void *mapped = nullptr;
+            VkCommandPool pool = VK_NULL_HANDLE;
+            VkFence fence = VK_NULL_HANDLE;
+            uint32_t family = 0;
+        };
+
+        bool ready = false;
+        VkDevice device = VK_NULL_HANDLE;
+        VkPhysicalDevice physical = VK_NULL_HANDLE;
+        VkQueue graphics = VK_NULL_HANDLE, transfer = VK_NULL_HANDLE;
+        uint32_t graphicsFamily = 0, transferFamily = 0;
+        VkDeviceSize bufferSize = 0;
+        Readback read[2];
+        PFN_vkGetPhysicalDeviceMemoryProperties getMemoryProperties = nullptr;
+#define STALE_FN(name) PFN_##name name = nullptr
+        STALE_FN(vkCreateCommandPool);
+        STALE_FN(vkResetCommandPool);
+        STALE_FN(vkAllocateCommandBuffers);
+        STALE_FN(vkBeginCommandBuffer);
+        STALE_FN(vkEndCommandBuffer);
+        STALE_FN(vkCmdPipelineBarrier);
+        STALE_FN(vkCmdCopyImageToBuffer);
+        STALE_FN(vkQueueSubmit);
+        STALE_FN(vkCreateFence);
+        STALE_FN(vkResetFences);
+        STALE_FN(vkWaitForFences);
+        STALE_FN(vkCreateBuffer);
+        STALE_FN(vkDestroyBuffer);
+        STALE_FN(vkGetBufferMemoryRequirements);
+        STALE_FN(vkAllocateMemory);
+        STALE_FN(vkFreeMemory);
+        STALE_FN(vkBindBufferMemory);
+        STALE_FN(vkMapMemory);
+        STALE_FN(vkGetDeviceQueue);
+#undef STALE_FN
+
+        bool Fail(const std::string &what)
+        {
+            error = what;
+            Log("[stale] check off: %s", what.c_str());
+            return false;
+        }
+
+        bool Init(const VRVulkanTextureData_t &tex)
+        {
+            HMODULE vulkan = LoadLibraryA("vulkan-1.dll");
+            if (!vulkan)
+                return Fail("vulkan-1.dll not loaded");
+            auto gipa = (PFN_vkGetInstanceProcAddr)GetProcAddress(vulkan, "vkGetInstanceProcAddr");
+            VkInstance instance = (VkInstance)tex.m_pInstance;
+            device = (VkDevice)tex.m_pDevice;
+            physical = (VkPhysicalDevice)tex.m_pPhysicalDevice;
+            graphics = (VkQueue)tex.m_pQueue;
+            graphicsFamily = tex.m_nQueueFamilyIndex;
+            auto gdpa = (PFN_vkGetDeviceProcAddr)gipa(instance, "vkGetDeviceProcAddr");
+            auto familyProperties = (PFN_vkGetPhysicalDeviceQueueFamilyProperties)gipa(instance, "vkGetPhysicalDeviceQueueFamilyProperties");
+            getMemoryProperties = (PFN_vkGetPhysicalDeviceMemoryProperties)gipa(instance, "vkGetPhysicalDeviceMemoryProperties");
+            if (!gdpa || !familyProperties || !getMemoryProperties)
+                return Fail("Vulkan functions not found");
+#define STALE_FN(name) name = (PFN_##name)gdpa(device, #name)
+            STALE_FN(vkCreateCommandPool);
+            STALE_FN(vkResetCommandPool);
+            STALE_FN(vkAllocateCommandBuffers);
+            STALE_FN(vkBeginCommandBuffer);
+            STALE_FN(vkEndCommandBuffer);
+            STALE_FN(vkCmdPipelineBarrier);
+            STALE_FN(vkCmdCopyImageToBuffer);
+            STALE_FN(vkQueueSubmit);
+            STALE_FN(vkCreateFence);
+            STALE_FN(vkResetFences);
+            STALE_FN(vkWaitForFences);
+            STALE_FN(vkCreateBuffer);
+            STALE_FN(vkDestroyBuffer);
+            STALE_FN(vkGetBufferMemoryRequirements);
+            STALE_FN(vkAllocateMemory);
+            STALE_FN(vkFreeMemory);
+            STALE_FN(vkBindBufferMemory);
+            STALE_FN(vkMapMemory);
+            STALE_FN(vkGetDeviceQueue);
+#undef STALE_FN
+
+            // dxvk's transfer queue: a family with transfer but neither graphics nor compute, else
+            // one with compute but not graphics (DxvkAdapter::findQueueFamilies).
+            uint32_t count = 0;
+            familyProperties(physical, &count, nullptr);
+            std::vector<VkQueueFamilyProperties> families(count);
+            familyProperties(physical, &count, families.data());
+            const VkQueueFlags all = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT;
+            uint32_t found = UINT32_MAX;
+            for (uint32_t i = 0; i < count && found == UINT32_MAX; ++i)
+                if ((families[i].queueFlags & all) == VK_QUEUE_TRANSFER_BIT)
+                    found = i;
+            for (uint32_t i = 0; i < count && found == UINT32_MAX; ++i)
+                if ((families[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == VK_QUEUE_COMPUTE_BIT)
+                    found = i;
+            if (found == UINT32_MAX || found == graphicsFamily)
+                return Fail("no queue family apart from the graphics one");
+            transferFamily = found;
+            vkGetDeviceQueue(device, transferFamily, 0, &transfer);
+            if (!transfer)
+                return Fail("no transfer queue");
+
+            read[0].family = transferFamily;
+            read[1].family = graphicsFamily;
+            for (Readback &r : read)
+            {
+                VkCommandPoolCreateInfo poolInfo{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+                poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+                poolInfo.queueFamilyIndex = r.family;
+                VkFenceCreateInfo fenceInfo{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+                if (vkCreateCommandPool(device, &poolInfo, nullptr, &r.pool) != VK_SUCCESS ||
+                    vkCreateFence(device, &fenceInfo, nullptr, &r.fence) != VK_SUCCESS)
+                    return Fail("command pool or fence");
+            }
+            Log("[stale] check on: graphics family %u, transfer family %u", graphicsFamily, transferFamily);
+            ready = true;
+            return true;
+        }
+
+        bool Allocate(VkDeviceSize size)
+        {
+            VkPhysicalDeviceMemoryProperties properties;
+            getMemoryProperties(physical, &properties);
+            for (Readback &r : read)
+            {
+                if (r.buffer)
+                {
+                    vkDestroyBuffer(device, r.buffer, nullptr);
+                    vkFreeMemory(device, r.memory, nullptr);
+                    r.buffer = VK_NULL_HANDLE;
+                }
+                VkBufferCreateInfo bufferInfo{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+                bufferInfo.size = size;
+                bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+                if (vkCreateBuffer(device, &bufferInfo, nullptr, &r.buffer) != VK_SUCCESS)
+                    return Fail("vkCreateBuffer");
+                VkMemoryRequirements requirements;
+                vkGetBufferMemoryRequirements(device, r.buffer, &requirements);
+                const VkMemoryPropertyFlags wanted = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+                uint32_t type = UINT32_MAX;
+                for (uint32_t i = 0; i < properties.memoryTypeCount && type == UINT32_MAX; ++i)
+                    if ((requirements.memoryTypeBits & (1u << i)) && (properties.memoryTypes[i].propertyFlags & wanted) == wanted)
+                        type = i;
+                VkMemoryAllocateInfo allocInfo{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+                allocInfo.allocationSize = requirements.size;
+                allocInfo.memoryTypeIndex = type;
+                if (type == UINT32_MAX || vkAllocateMemory(device, &allocInfo, nullptr, &r.memory) != VK_SUCCESS)
+                    return Fail("no host visible memory");
+                vkBindBufferMemory(device, r.buffer, r.memory, 0);
+                vkMapMemory(device, r.memory, 0, size, 0, &r.mapped);
+            }
+            bufferSize = size;
+            return true;
+        }
+
+        // Copies the image into r's buffer on queue and waits for that copy only.
+        void Copy(Readback &r, VkQueue queue, const VRVulkanTextureData_t &tex)
+        {
+            vkResetCommandPool(device, r.pool, 0);
+            VkCommandBufferAllocateInfo cmdInfo{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+            cmdInfo.commandPool = r.pool;
+            cmdInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+            cmdInfo.commandBufferCount = 1;
+            VkCommandBuffer cmd = VK_NULL_HANDLE;
+            vkAllocateCommandBuffers(device, &cmdInfo, &cmd);
+            VkCommandBufferBeginInfo begin{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+            begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            vkBeginCommandBuffer(cmd, &begin);
+            VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+            barrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+            VkBufferImageCopy region{};
+            region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            region.imageSubresource.layerCount = 1;
+            region.imageExtent = { tex.m_nWidth, tex.m_nHeight, 1 };
+            vkCmdCopyImageToBuffer(cmd, (VkImage)tex.m_nImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, r.buffer, 1, &region);
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+            vkEndCommandBuffer(cmd);
+            vkResetFences(device, 1, &r.fence);
+            VkSubmitInfo submit{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
+            submit.commandBufferCount = 1;
+            submit.pCommandBuffers = &cmd;
+            if (vkQueueSubmit(queue, 1, &submit, r.fence) != VK_SUCCESS ||
+                vkWaitForFences(device, 1, &r.fence, VK_TRUE, 5000000000ull) != VK_SUCCESS)
+                Fail("readback failed");
+        }
+    };
+    StaleCheck g_StaleCheck;
+
     // About a Quest 2: tangents of the half angles, outer side wider. Eye distance 64 mm.
     void ProjectionRaw(EVREye eye, float &left, float &right, float &top, float &bottom)
     {
@@ -1119,6 +1364,8 @@ namespace
 
         EVRCompositorError Submit(EVREye eye, const Texture_t *texture, const VRTextureBounds_t *, EVRSubmitFlags) override
         {
+            if (g_StaleCheck.enabled && texture && texture->eType == TextureType_Vulkan && texture->handle)
+                g_StaleCheck.Check(eye, *(const VRVulkanTextureData_t *)texture->handle);
             std::lock_guard<std::mutex> lock(g_Mutex);
             if (g_Shot.pending && !g_Shot.eyeDone[eye])
             {
@@ -1726,7 +1973,10 @@ namespace
         if (cmd == "status")
         {
             std::ostringstream out;
-            out << "ok frame " << g_Frame << " actions " << g_ActionHandles.size() << " overlays";
+            out << "ok frame " << g_Frame << " actions " << g_ActionHandles.size();
+            if (g_StaleCheck.enabled)
+                out << " stale " << g_StaleCheck.stale << "/" << g_StaleCheck.checked;
+            out << " overlays";
             for (const auto &overlay : g_Overlays)
             {
                 out << " " << overlay.second.key << (overlay.second.visible ? ":visible" : ":hidden");

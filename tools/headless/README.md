@@ -28,6 +28,8 @@ tools/headless/run.sh stop
 
 The controllers are Touch controllers with the manifest's default bindings (button names for hints: `GetActionOrigins`, `GetOriginLocalizedName`; names assumed, not taken from SteamVR). Others: `L4D2VR_HEADLESS_CONTROLLER=knuckles` (or `vive_cosmos_controller`) before `run.sh start`.
 
+`L4D2VR_HEADLESS_STALECHECK=1` before `run.sh start` counts eyes not finished at Submit (`status`: `stale N/M`; SteamVR on Linux shows those as old frames). Needs a moving view (`glide`). Slows the game down.
+
 ## Commands (`ctl.py`, one per line; `ctl.py - < script`)
 
 | Command | Effect |
