@@ -307,9 +307,12 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	}
 
 	// The eyes with the poses SteamVR gave after the frame before (frame_submit.cpp); RenderAhead:
-	// with the newest there are, without waiting.
-	if (m_VR->TakeNewPoses(!m_VR->m_RenderAhead))
-		m_VR->UpdateTracking();
+	// with the newest there are, without waiting. Tracking and the guns anew in any case: the game
+	// placed them before (CalcViewModelView), with the poses of the frame before and without a snap
+	// turn of this frame (ProcessInput, after VR::Update's UpdateTracking): a frame late.
+	m_VR->TakeNewPoses(!m_VR->m_RenderAhead);
+	m_VR->UpdateTracking();
+	PortalView::PlaceViewModelsAgain(m_VR);
 
 	//VPanel* g_pFullscreenRootPanel = *(VPanel**)(m_Game->m_Offsets->g_pFullscreenRootPanel.address);
 
