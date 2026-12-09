@@ -42,6 +42,40 @@ namespace
             || MH_EnableHook(shutdown) != MH_OK)
             std::cout << "[Hooks] CAppSystemGroup Shutdown not hooked: SteamVR shows the last frame until the game has quit\n";
     }
+
+    // The game's portal indicator in the middle of the HUD: the aim dot replaces it in VR, as in
+    // Portal: Revolution VR (2e09e8c); CHudCrosshair already stays hidden (dCHudCrosshair_ShouldDraw).
+    // CHUDQuickInfo and CHudPortalCrosshair (client.dll): vgui::Panel subobject at 0x38, its vtable
+    // 183 entries (CHUDQuickInfo rva 0x7bb6a4, CHudPortalCrosshair 0x7bd604). [100] Paint, the
+    // entry that differs from other HUD elements and uses ScreenWidth() / 2; [60] is
+    // ApplySchemeSettings (CHudCrosshair's loads "crosshair_default").
+    // CHUDQuickInfo::Paint rva 0x288560: 53 8B DC 83 EC 08 83 E4 F0 83 C4 04 55 8B 6B 04 89 6C 24 04 8B EC 81 EC 48 02 00 00
+    // CHudPortalCrosshair::Paint rva 0x29d550: 55 8B EC 83 EC 38 56 8B F1 83 BE 5C 01 00 00 00 0F 84
+    constexpr uint32_t kHudElement_Panel = 0x38;
+    constexpr int kPanel_VTableLength = 183, kPanel_Paint = 100;
+    using tPanelPaint = void(__thiscall *)(void *thisptr);
+    tPanelPaint oQuickInfoPaint = nullptr;
+    tPanelPaint oPortalCrosshairPaint = nullptr;
+
+    void __fastcall hkQuickInfoPaint(void *thisptr, void *)
+    {
+        if (!Hooks::m_HudPainting)
+            oQuickInfoPaint(thisptr);
+    }
+
+    void __fastcall hkPortalCrosshairPaint(void *thisptr, void *)
+    {
+        if (!Hooks::m_HudPainting)
+            oPortalCrosshairPaint(thisptr);
+    }
+
+    void InstallPanelPaintHook(const char *className, void *hook, tPanelPaint &original)
+    {
+        void **vtable = VTables::FindChecked("client.dll", className, kPanel_VTableLength, kHudElement_Panel);
+        void *paint = vtable ? vtable[kPanel_Paint] : nullptr;
+        if (!paint || MH_CreateHook(paint, hook, reinterpret_cast<void **>(&original)) != MH_OK || MH_EnableHook(paint) != MH_OK)
+            std::cout << "[Hooks] " << className << " Paint not hooked: it shows on the HUD overlay\n";
+    }
 }
 
 Hooks::Hooks(Game *game)
@@ -63,6 +97,8 @@ Hooks::Hooks(Game *game)
 	PortalVis::Install();
 	PlayerScale::Install();
 	InstallShutdownHook();
+	InstallPanelPaintHook("CHUDQuickInfo", reinterpret_cast<void *>(&hkQuickInfoPaint), oQuickInfoPaint);
+	InstallPanelPaintHook("CHudPortalCrosshair", reinterpret_cast<void *>(&hkPortalCrosshairPaint), oPortalCrosshairPaint);
 	VRMenu::Install();
 
 	//hkGetRenderTarget.enableHook();
@@ -78,6 +114,7 @@ Hooks::Hooks(Game *game)
 	hkCreateMove.enableHook();
 	hkEyePosition.enableHook();
 	hkRenderView.enableHook();
+	hkVgui_Paint.enableHook();
 
 
 	hkWeapon_ShootPosition.enableHook();
@@ -349,8 +386,12 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	CViewSetup leftEyeView = setup;
 	CViewSetup rightEyeView = setup;
 
+	// The HUD is laid out for the window; drawn into the eyes it sat small in a corner. Only the right
+	// eye draws it, into the HUD texture (dVGui_Paint), the HUD overlay shows it (hud.cpp).
+	const int eyeWhatToDraw = whatToDraw & ~RENDERVIEW_DRAWHUD;
+
 	// An eye through a portal looks from its other side (PortalView::Eye, while it exists).
-	auto renderEye = [&](CViewSetup &eyeView, ITexture *target, Vector origin, const char *name)
+	auto renderEye = [&](CViewSetup &eyeView, ITexture *target, Vector origin, const char *name, int eyeDraws)
 	{
 		QAngle angles(setup.angles.x, setup.angles.y, setup.angles.z);
 		PortalView::Eye eye(m_Game, position, origin, angles, name);
@@ -362,11 +403,13 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		rndrContext->Release();
 		const float eyeOrigin[3] = { origin.x, origin.y, origin.z };
 		PortalVis::SetEye(name[0] == 'r' ? 1 : 0, eyeOrigin);
-		hkRenderView.fOriginal(ecx, eyeView, hudViewSetup, nClearFlags, whatToDraw);
+		m_HudPass = (eyeDraws & RENDERVIEW_DRAWHUD) != 0;
+		hkRenderView.fOriginal(ecx, eyeView, hudViewSetup, nClearFlags, eyeDraws);
+		m_HudPass = false;
 		PortalVis::SetEye(-1, nullptr);
 	};
-	renderEye(leftEyeView, m_VR->m_LeftEyeTexture, m_VR->GetViewOriginLeft(position), "left");
-	renderEye(rightEyeView, m_VR->m_RightEyeTexture, m_VR->GetViewOriginRight(position), "right");
+	renderEye(leftEyeView, m_VR->m_LeftEyeTexture, m_VR->GetViewOriginLeft(position), "left", eyeWhatToDraw);
+	renderEye(rightEyeView, m_VR->m_RightEyeTexture, m_VR->GetViewOriginRight(position), "right", whatToDraw);
 	PortalView::EndFrame();
 
 	m_PushedHud = false;
@@ -662,17 +705,39 @@ void Hooks::dPopRenderTargetAndViewport(void *ecx, void *edx)
 	hkPopRenderTargetAndViewport.fOriginal(ecx);
 }
 
+// CVRenderView::VGui_Paint(mode) (engine.dll, rva 0x126d70, offsets.h VGui_Paint): calls
+// EngineVGui()->Paint(mode) through [14] (55 8B EC E8 ? ? ? ? 8B 10 8B C8 8B 52 38 5D FF E2).
+// CViewRender::RenderView calls it with PAINT_INGAMEPANELS when whatToDraw has RENDERVIEW_DRAWHUD:
+// the VGUI HUD with hints and subtitles. dRenderView lets only the right eye draw it, here into
+// the HUD texture (hud.cpp). After RenderView the engine paints the full screen panels with
+// PAINT_UIPANELS, among them the full screen viewport with the subtitles (CHudCloseCaption): in
+// the game they go over the frame's HUD in the HUD texture, in menus to the back buffer as before.
+// As in Portal: Revolution VR (2e09e8c).
 void Hooks::dVGui_Paint(void *ecx, void *edx, int mode)
 {
-	if (!m_VR->m_CreatedVRTextures || m_VR->m_Game->m_VguiSurface->IsCursorVisible())
+	static int loggedModes = 0;
+	if (!(loggedModes & (1 << ((mode & 7) + (m_HudPass ? 8 : 0)))))
+	{
+		loggedModes |= 1 << ((mode & 7) + (m_HudPass ? 8 : 0));
+		std::cout << "[Hooks] VGui_Paint mode " << mode << (m_HudPass ? " in the HUD pass" : "") << "\n";
+	}
+	if (!m_HudPass && (mode & PAINT_UIPANELS) && !m_Game->m_VguiSurface->IsCursorVisible() && m_VR->BeginHudPaint(true))
+	{
+		m_HudPainting = true;
+		hkVgui_Paint.fOriginal(ecx, mode);
+		m_HudPainting = false;
+		m_VR->EndHudPaint(true);
+		return;
+	}
+	if (!m_HudPass || !(mode & PAINT_INGAMEPANELS))
 		return hkVgui_Paint.fOriginal(ecx, mode);
-
-	//std::cout << "dVGui_Paint\n";
-
-	if (m_PushedHud)
-		mode = PAINT_UIPANELS | PAINT_INGAMEPANELS;
-
+	m_HudPass = false;
+	if (!m_VR->BeginHudPaint())
+		return; // in the eye it would sit in a corner
+	m_HudPainting = true;
 	hkVgui_Paint.fOriginal(ecx, mode);
+	m_HudPainting = false;
+	m_VR->EndHudPaint();
 }
 
 int Hooks::dIsSplitScreen()

@@ -105,6 +105,7 @@ VR::VR(Game *game)
     m_Overlay->SetOverlayMouseScale(m_MainMenuHandle, &mouseScaleMenu);
     CreateAimDot();
     CreateVignette();
+    CreateHudOverlay();
 
     vr::VRCompositor()->SetTrackingSpace(m_SeatedMode
         ? vr::TrackingUniverseSeated
@@ -341,8 +342,12 @@ void VR::CreateVRTextures()
     m_CreatingTextureID = Texture_RightEye;
     m_RightEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("rightEye0", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
 
+    // The HUD is laid out for the window, which can be larger than the eyes. With alpha for the
+    // overlay, no depth (VGUI doesn't test it; the shared one could be smaller). See hud.cpp.
     m_CreatingTextureID = Texture_HUD;
-    m_HUDTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrHUD", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
+    m_HudTextureSize[0] = (std::max)((int)m_RenderWidth, windowWidth);
+    m_HudTextureSize[1] = (std::max)((int)m_RenderHeight, windowHeight);
+    m_HUDTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrHUD", m_HudTextureSize[0], m_HudTextureSize[1], RT_SIZE_NO_CHANGE, IMAGE_FORMAT_BGRA8888, MATERIAL_RT_DEPTH_NONE, TEXTUREFLAGS_NOMIP);
     
     m_CreatingTextureID = Texture_Blank;
     m_BlankTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("blankTexture", 512, 512, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
@@ -382,6 +387,7 @@ void VR::SubmitVRTextures()
             RepositionOverlays();
         HideAimDot();
         HideVignette();
+        HideHud();
 
         vr::VRTextureBounds_t bounds{ 0, 0, 1, 1 };
         if (m_Game->m_EngineClient->IsInGame())
@@ -425,13 +431,15 @@ void VR::SubmitVRTextures()
 
     // SteamVR copies the eyes on dxvk's queue: layout, finished frame and queue lock as it expects
     // (D3D9VR::BeginSubmit). Missing before; suspected cause of stale eyes now and then on Linux.
-    IDirect3DSurface9 *eyes[] = {m_D9LeftEyeSurface, m_D9RightEyeSurface};
+    // The HUD overlay's texture (hud.cpp) the same way, if the HUD was drawn.
+    IDirect3DSurface9 *eyes[] = {m_D9LeftEyeSurface, m_D9RightEyeSurface, m_RenderedHud ? m_D9HUDSurface : nullptr};
     if (g_D3DVR9)
-        g_D3DVR9->BeginSubmit(eyes, 2, FALSE);
+        g_D3DVR9->BeginSubmit(eyes, 3, FALSE);
     vr::VRCompositor()->Submit(vr::Eye_Left, &m_VKLeftEye.m_VRTexture, &(m_TextureBounds)[0], vr::Submit_Default);
     vr::VRCompositor()->Submit(vr::Eye_Right, &m_VKRightEye.m_VRTexture, &(m_TextureBounds)[1], vr::Submit_Default);
+    ShowHud();
     if (g_D3DVR9)
-        g_D3DVR9->EndSubmit(eyes, 2, FALSE);
+        g_D3DVR9->EndSubmit(eyes, 3, FALSE);
 
     m_RenderedNewFrame = false;
 }
@@ -1646,9 +1654,7 @@ void VR::ParseConfigFile()
     parseOrDefault("SeatedMode", m_SeatedMode, false);
     parseOrDefault("Roomscale", m_Roomscale, true);
     parseOrDefault("BodyHeight", m_BodyHeight, 170.0f);
-    /*parseOrDefault("HudDistance", m_HudDistance, 1.3f);
-    parseOrDefault("HudSize", m_HudSize, 4.0f);
-    parseOrDefault("HudAlwaysVisible", m_HudAlwaysVisible, false);*/
+    parseOrDefault("HudDistance", m_HudDistance, 0.8f);
     parseOrDefault("AimMode", m_AimMode, 1);
     parseOrDefault("RenderWindow", m_RenderWindow, 0);
     parseXYZOrDefaultZero("ViewmodelPosCustomOffset", m_ViewmodelPosCustomOffset);

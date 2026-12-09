@@ -296,6 +296,8 @@ public:
 
 	static inline int m_PushHUDStep;
 	static inline bool m_PushedHud;
+	static inline bool m_HudPass = false; // the eye that draws the HUD is rendering (dRenderView)
+	static inline bool m_HudPainting = false; // the HUD is drawn for the HUD overlay (dVGui_Paint)
 
 	static inline tCreatePingPointer CreatePingPointer;
 	static inline tGetPortalPlayer GetPortalPlayer;

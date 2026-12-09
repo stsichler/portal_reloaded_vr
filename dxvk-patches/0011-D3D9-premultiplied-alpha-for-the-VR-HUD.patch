@@ -1,0 +1,101 @@
+From 2f344c106c87223438623234bc907df87b339f2b Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Wed, 9 Dec 2026 15:14:13 +0100
+Subject: [PATCH] D3D9: premultiplied alpha for the VR HUD
+
+While the mod draws the HUD into its texture (SetOverBlend), alpha is
+written and blended over the target's: over transparent black the
+texture keeps premultiplied colors with the right alpha.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/d3d9/d3d9_device.cpp | 11 +++++++++++
+ src/d3d9/d3d9_device.h   | 11 +++++++++++
+ src/d3d9/d3d9_vr.cpp     |  6 ++++++
+ src/d3d9/d3d9_vr.h       |  2 ++
+ 4 files changed, 30 insertions(+)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 461c282b..49633cf5 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -5838,6 +5838,17 @@ namespace dxvk {
+ 
+     mode.writeMask = state[ColorWriteIndex(0)];
+ 
++    // VR (SetVROverBlend): the alpha over the target's instead of the game's alpha blending, which
++    // would make it srcAlpha² over transparent black.
++    if (m_vrOverBlend) {
++      if (mode.enableBlending) {
++        mode.alphaSrcFactor = VK_BLEND_FACTOR_ONE;
++        mode.alphaDstFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
++        mode.alphaBlendOp   = VK_BLEND_OP_ADD;
++      }
++      mode.writeMask |= VK_COLOR_COMPONENT_A_BIT;
++    }
++
+     std::array<VkColorComponentFlags, 3> extraWriteMasks;
+     for (uint32_t i = 0; i < 3; i++)
+       extraWriteMasks[i] = state[ColorWriteIndex(i + 1)];
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index 7d96de52..c63a8d26 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -881,6 +881,16 @@ namespace dxvk {
+       return m_multithread.AcquireLock();
+     }
+ 
++    // VR: while set, alpha is written and blended over the target's alpha, so that drawing over
++    // transparent black leaves premultiplied alpha (the mod's HUD texture, D3D9VR::SetOverBlend).
++    void SetVROverBlend(bool enable) {
++      D3D9DeviceLock lock = LockDevice();
++      if (m_vrOverBlend != enable) {
++        m_vrOverBlend = enable;
++        m_flags.set(D3D9DeviceFlag::DirtyBlendState);
++      }
++    }
++
+     const D3D9Options* GetOptions() const {
+       return &m_d3d9Options;
+     }
+@@ -1226,6 +1236,7 @@ namespace dxvk {
+     uint32_t                        m_activeHazardsRT        = 0;
+     uint32_t                        m_activeHazardsDS        = 0;
+     uint32_t                        m_alphaSwizzleRTs        = 0;
++    bool                            m_vrOverBlend            = false; // SetVROverBlend
+     uint32_t                        m_activeTextures         = 0;
+     uint32_t                        m_activeTexturesToUpload = 0;
+     uint32_t                        m_activeTexturesToGen    = 0;
+diff --git a/src/d3d9/d3d9_vr.cpp b/src/d3d9/d3d9_vr.cpp
+index aa170ac3..0006feab 100644
+--- a/src/d3d9/d3d9_vr.cpp
++++ b/src/d3d9/d3d9_vr.cpp
+@@ -149,6 +149,12 @@ namespace dxvk {
+             return D3D_OK;
+         }
+ 
++        HRESULT STDMETHODCALLTYPE SetOverBlend(BOOL enable)
++        {
++            m_device->SetVROverBlend(enable != FALSE);
++            return D3D_OK;
++        }
++
+         HRESULT STDMETHODCALLTYPE GetBackBufferData(SharedTextureHolder* backBufferData)
+         {
+             IDirect3DSurface9 *backBufferSurface;
+diff --git a/src/d3d9/d3d9_vr.h b/src/d3d9/d3d9_vr.h
+index 322d3b72..d1692c25 100644
+--- a/src/d3d9/d3d9_vr.h
++++ b/src/d3d9/d3d9_vr.h
+@@ -36,6 +36,8 @@ IDirect3DVR9 : public IUnknown{
+   // Around SteamVR's Submit and SetOverlayTexture: layout TRANSFER_SRC_OPTIMAL, GPU done, queue locked.
+   virtual HRESULT STDMETHODCALLTYPE BeginSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer) = 0;
+   virtual HRESULT STDMETHODCALLTYPE EndSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer) = 0;
++  // While enabled, draws write alpha and blend it over the target's (premultiplied, for the HUD).
++  virtual HRESULT STDMETHODCALLTYPE SetOverBlend(BOOL enable) = 0;
+ };
+ 
+ #ifdef _MSC_VER
+-- 
+2.43.0
+

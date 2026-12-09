@@ -118,7 +118,7 @@ namespace
 )RES";
 
     // Two columns of kRows rows; a frame unit (wide, tall) is about 50 units of the controls.
-    constexpr int kRows = 9, kRowHeight = 25, kColumnX = 360, kColumnWidth = 330;
+    constexpr int kRows = 10, kRowHeight = 25, kColumnX = 360, kColumnWidth = 330;
     constexpr const char *kFrameWide = "14", *kFrameTall = "5";
 
     std::string Position(int row)
@@ -199,6 +199,8 @@ namespace
               [](const VR &vr) { return (double)vr.m_VignetteAfterPortal; } },
             { "DrpVignetteClear", "Vignette clear angle (degrees)", "vr_vignette_clear_angle", Steps(0, 60, 5),
               [](const VR &vr) { return (double)vr.m_VignetteClearAngle; } },
+            { "DrpHudDistance", "HUD and subtitles distance (cm)", "vr_hud_distance", Steps(30, 500, 10),
+              [](const VR &vr) { return vr.m_HudDistance * 100.0; } },
         };
         return controls;
     }

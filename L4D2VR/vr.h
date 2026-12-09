@@ -41,6 +41,7 @@ public:
 	//vr::VROverlayHandle_t m_HUDHandle;
 	vr::VROverlayHandle_t m_AimDotHandle = vr::k_ulOverlayHandleInvalid; // AimMode 1 (aim_dot.cpp)
 	vr::VROverlayHandle_t m_VignetteHandle = vr::k_ulOverlayHandleInvalid; // vignette.cpp
+	vr::VROverlayHandle_t m_HudHandle = vr::k_ulOverlayHandleInvalid; // HUD and subtitles (hud.cpp)
 
 	float m_HorizontalOffsetLeft;
 	float m_VerticalOffsetLeft;
@@ -140,7 +141,9 @@ public:
 	bool m_IsVREnabled = false;
 	bool m_IsInitialized = false;
 	bool m_RenderedNewFrame = false;
-	bool m_RenderedHud = false;
+	bool m_RenderedHud = false; // the HUD was drawn into m_HUDTexture for this frame (hud.cpp)
+	int m_HudRect[4] = {}; // x, y, width, height of the HUD in m_HUDTexture: the window's size
+	int m_HudTextureSize[2] = {}; // width, height of m_HUDTexture
 	bool m_CreatedVRTextures = false;
 	bool m_DrawCrosshair = false;
 	TextureID m_CreatingTextureID = Texture_None;
@@ -218,8 +221,8 @@ public:
 	bool m_Roomscale = true; // the player follows the head walking in the room (roomscale.cpp)
 	float m_BodyHeight = 170.0f; // cm: the player's body is as tall (player_scale.cpp); seated, the eyes are kEyeBelowCrown lower
 	static constexpr float kEyeBelowCrown = 11.0f; // cm, about the same for all adults
-	float m_HudDistance = 1.3;
-	float m_HudSize = 4.0;
+	float m_HudDistance = 0.8f; // meters from the eyes to the HUD overlay; it always spans 60 degrees
+	float m_HudPlacedDistance = 0; // the distance the HUD overlay is placed at
 	bool m_HudAlwaysVisible = false;
 	int m_AimMode = 1;
 	float m_PortallingDetectionDistanceThreshold = 35.f; // The distance threshold used to detect portalling
@@ -300,6 +303,14 @@ public:
 	void DrawVignette(float clearAngle);
 	void UpdateVignette(float walkedDistance);
 	void HideVignette();
+	// HUD and subtitles: drawn into m_HUDTexture while the right eye renders, shown by a head-locked
+	// overlay (hud.cpp). Begin/EndHudPaint around the HUD's VGui_Paint; ShowHud with the eyes.
+	void CreateHudOverlay();
+	void PlaceHudOverlay();
+	bool BeginHudPaint(bool overHud = false);
+	void EndHudPaint(bool overHud = false);
+	void ShowHud();
+	void HideHud();
 	QAngle GetRecommendedViewmodelAbsAngle();
 	void UpdateHMDAngles();
 	void UpdateTracking();
