@@ -1,0 +1,149 @@
+From 46119f3d53f92688319a153920b279dfe5f10cf1 Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Wed, 9 Dec 2026 10:35:13 +0100
+Subject: [PATCH] D3D9: eyes handed to SteamVR in its layout, with dxvk's queue
+ locked
+
+SteamVR copies submitted images on dxvk's graphics queue and expects them
+in VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL (as Proton's vrclient does for
+d3d11). D3D9VR::BeginSubmit/EndSubmit transform the images, wait for the
+GPU and lock the queue around Submit and SetOverlayTexture.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/d3d9/d3d9_device.cpp | 22 ++++++++++++++++++++
+ src/d3d9/d3d9_device.h   |  6 ++++++
+ src/d3d9/d3d9_vr.cpp     | 45 ++++++++++++++++++++++++++++++++++++++++
+ src/d3d9/d3d9_vr.h       |  3 +++
+ 4 files changed, 76 insertions(+)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 5cc59668..3dd117cb 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -7184,6 +7184,28 @@ namespace dxvk {
+   }
+ 
+ 
++  void D3D9DeviceEx::TransformImage(
++    const Rc<DxvkImage>&           Image,
++          VkImageLayout            OldLayout,
++          VkImageLayout            NewLayout) {
++    VkImageSubresourceRange subresources = {
++      VK_IMAGE_ASPECT_COLOR_BIT,
++      0, Image->info().mipLevels,
++      0, Image->info().numLayers };
++
++    EmitCs([
++      cImage        = Image,
++      cSubresources = subresources,
++      cOldLayout    = OldLayout,
++      cNewLayout    = NewLayout
++    ] (DxvkContext* ctx) {
++      ctx->transformImage(
++        cImage, cSubresources,
++        cOldLayout, cNewLayout);
++    });
++  }
++
++
+   HRESULT D3D9DeviceEx::ResetState(D3DPRESENT_PARAMETERS* pPresentationParameters) {
+     if (!pPresentationParameters->EnableAutoDepthStencil)
+       SetDepthStencilSurface(nullptr);
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index 6034e4ff..7d96de52 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -916,6 +916,12 @@ namespace dxvk {
+             VkImageLayout            OldLayout,
+             VkImageLayout            NewLayout);
+ 
++    // VR: the image handed to SteamVR can be the resolve image of a multisampled texture (D3D9VR).
++    void TransformImage(
++      const Rc<DxvkImage>&           Image,
++            VkImageLayout            OldLayout,
++            VkImageLayout            NewLayout);
++
+     const D3D9ConstantLayout& GetVertexConstantLayout() { return m_vsLayout; }
+     const D3D9ConstantLayout& GetPixelConstantLayout()  { return m_psLayout; }
+ 
+diff --git a/src/d3d9/d3d9_vr.cpp b/src/d3d9/d3d9_vr.cpp
+index 075d7f68..883cd365 100644
+--- a/src/d3d9/d3d9_vr.cpp
++++ b/src/d3d9/d3d9_vr.cpp
+@@ -120,6 +120,32 @@ namespace dxvk {
+             return D3D_OK;
+         }
+ 
++        // SteamVR's Submit and SetOverlayTexture copy the images on dxvk's graphics queue (GetVRDesc)
++        // and expect them in VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, the queue used by no one else
++        // meanwhile (as Proton's vrclient does for d3d11). BeginSubmit puts the images into that
++        // layout, waits for the GPU and locks the queue; EndSubmit undoes both. Null surfaces are
++        // skipped; backBuffer adds the back buffer (menu overlay).
++        HRESULT STDMETHODCALLTYPE BeginSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer)
++        {
++            {
++                D3D9DeviceLock lock = m_device->LockDevice();
++                for (const Rc<DxvkImage> &image : SubmittedImages(ppSurfaces, count, backBuffer))
++                    m_device->TransformImage(image, image->info().layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++                WaitDeviceIdle();
++            }
++            m_device->GetDXVKDevice()->lockSubmission();
++            return D3D_OK;
++        }
++
++        HRESULT STDMETHODCALLTYPE EndSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer)
++        {
++            m_device->GetDXVKDevice()->unlockSubmission();
++            D3D9DeviceLock lock = m_device->LockDevice();
++            for (const Rc<DxvkImage> &image : SubmittedImages(ppSurfaces, count, backBuffer))
++                m_device->TransformImage(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image->info().layout);
++            return D3D_OK;
++        }
++
+         HRESULT STDMETHODCALLTYPE GetBackBufferData(SharedTextureHolder* backBufferData)
+         {
+             IDirect3DSurface9 *backBufferSurface;
+@@ -143,6 +169,25 @@ namespace dxvk {
+         }
+ 
+     private:
++        // The images SteamVR gets (GetVRDesc): with MSAA the resolve image.
++        std::vector<Rc<DxvkImage>> SubmittedImages(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer)
++        {
++            std::vector<IDirect3DSurface9 *> surfaces(ppSurfaces, ppSurfaces + count);
++            Com<IDirect3DSurface9> back;
++            if (backBuffer && SUCCEEDED(m_device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
++                surfaces.push_back(back.ptr());
++
++            std::vector<Rc<DxvkImage>> images;
++            for (IDirect3DSurface9 *surface : surfaces)
++            {
++                if (!surface)
++                    continue;
++                D3D9CommonTexture *tex = static_cast<D3D9Surface *>(surface)->GetCommonTexture();
++                images.push_back(tex->Desc()->MultiSample != D3DMULTISAMPLE_NONE ? tex->GetResolveImage() : tex->GetImage());
++            }
++            return images;
++        }
++
+         D3D9DeviceEx *m_device;
+         D3D9DeviceLock m_lock;
+     };
+diff --git a/src/d3d9/d3d9_vr.h b/src/d3d9/d3d9_vr.h
+index b906cf78..322d3b72 100644
+--- a/src/d3d9/d3d9_vr.h
++++ b/src/d3d9/d3d9_vr.h
+@@ -33,6 +33,9 @@ IDirect3DVR9 : public IUnknown{
+   virtual HRESULT STDMETHODCALLTYPE UnlockDevice() = 0;
+   virtual HRESULT STDMETHODCALLTYPE WaitDeviceIdle() = 0;
+   virtual HRESULT STDMETHODCALLTYPE GetBackBufferData(SharedTextureHolder *backBufferData) = 0;
++  // Around SteamVR's Submit and SetOverlayTexture: layout TRANSFER_SRC_OPTIMAL, GPU done, queue locked.
++  virtual HRESULT STDMETHODCALLTYPE BeginSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer) = 0;
++  virtual HRESULT STDMETHODCALLTYPE EndSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer) = 0;
+ };
+ 
+ #ifdef _MSC_VER
+-- 
+2.43.0
+

@@ -391,15 +391,15 @@ void VR::SubmitVRTextures()
             vr::VROverlay()->SetOverlayTexelAspect(m_MainMenuHandle, 1.0f);
 
         vr::VROverlay()->SetOverlayTextureBounds(m_MainMenuHandle, &bounds);
+        IDirect3DSurface9 *blank[] = {m_D9BlankSurface};
+        if (g_D3DVR9)
+            g_D3DVR9->BeginSubmit(blank, 1, TRUE);
         vr::VROverlay()->SetOverlayTexture(m_MainMenuHandle, &m_VKBackBuffer.m_VRTexture);
+        vr::VRCompositor()->Submit(vr::Eye_Left, &m_VKBlankTexture.m_VRTexture, NULL, vr::Submit_Default);
+        vr::VRCompositor()->Submit(vr::Eye_Right, &m_VKBlankTexture.m_VRTexture, NULL, vr::Submit_Default);
+        if (g_D3DVR9)
+            g_D3DVR9->EndSubmit(blank, 1, TRUE);
         vr::VROverlay()->ShowOverlay(m_MainMenuHandle);
-        //vr::VROverlay()->HideOverlay(m_HUDHandle);
-
-        //if (!m_Game->m_EngineClient->IsInGame())
-        {
-            vr::VRCompositor()->Submit(vr::Eye_Left, &m_VKBlankTexture.m_VRTexture, NULL, vr::Submit_Default);
-            vr::VRCompositor()->Submit(vr::Eye_Right, &m_VKBlankTexture.m_VRTexture, NULL, vr::Submit_Default);
-        }
 
         return;
     }
@@ -413,8 +413,15 @@ void VR::SubmitVRTextures()
         //vr::VROverlay()->ShowOverlay(m_HUDHandle);
     }
 
+    // SteamVR copies the eyes on dxvk's queue: layout, finished frame and queue lock as it expects
+    // (D3D9VR::BeginSubmit). Missing before; suspected cause of stale eyes now and then on Linux.
+    IDirect3DSurface9 *eyes[] = {m_D9LeftEyeSurface, m_D9RightEyeSurface};
+    if (g_D3DVR9)
+        g_D3DVR9->BeginSubmit(eyes, 2, FALSE);
     vr::VRCompositor()->Submit(vr::Eye_Left, &m_VKLeftEye.m_VRTexture, &(m_TextureBounds)[0], vr::Submit_Default);
     vr::VRCompositor()->Submit(vr::Eye_Right, &m_VKRightEye.m_VRTexture, &(m_TextureBounds)[1], vr::Submit_Default);
+    if (g_D3DVR9)
+        g_D3DVR9->EndSubmit(eyes, 2, FALSE);
 
     m_RenderedNewFrame = false;
 }
