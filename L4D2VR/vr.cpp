@@ -293,7 +293,11 @@ void VR::Update()
         m_InitialPosReset = true;
     }
 
-    if (m_Game->m_VguiSurface->IsCursorVisible()) {
+    const bool menuVisible = m_Game->m_VguiSurface->IsCursorVisible();
+    if (m_InitialPosReset)
+        LogHintButtons(menuVisible || !m_Game->m_EngineClient->IsInGame());
+
+    if (menuVisible) {
         ProcessMenuInput();
     } else {
         ProcessInput();

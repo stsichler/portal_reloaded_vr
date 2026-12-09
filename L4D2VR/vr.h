@@ -285,6 +285,15 @@ public:
 	bool WindowView(tagRECT &eyeRect, tagRECT &windowRect);
 	// The game's rumble in the controllers, once per frame (rumble.cpp).
 	void UpdateRumble();
+	// The VR button for a hint of the game instructor, named by SteamVR, for a command of a lesson
+	// ("+use"); nullptr if the mod doesn't send that command. The text stays valid (hints.cpp).
+	const char *HintButtonName(const char *binding);
+	// The first button of the action in the active set that SteamVR names; nullptr if none.
+	const char *ActionButtonName(vr::VRActionHandle_t action);
+	void LogHintButtons(bool menuVisible);
+	int m_HintButtonsLogged = -1; // set whose buttons are in the log
+	int m_HintButtonsSet = -1;    // set LogHintButtons waits for since m_HintButtonsSince
+	std::chrono::steady_clock::time_point m_HintButtonsSince;
 	// Comfort vignette (vignette.cpp); UpdateVignette once per game frame.
 	void CreateVignette();
 	void DrawVignette(float clearAngle);

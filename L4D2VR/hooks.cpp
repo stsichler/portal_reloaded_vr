@@ -1,5 +1,6 @@
 #include "hooks.h"
 #include "game.h"
+#include "hints.h"
 #include "texture.h"
 #include "sdk.h"
 #include "sdk_server.h"
@@ -57,6 +58,7 @@ Hooks::Hooks(Game *game)
 
 	initSourceHooks();
 	Rumble::Install();
+	Hints::Install();
 	PortalVis::Install();
 	InstallShutdownHook();
 	VRMenu::Install();
