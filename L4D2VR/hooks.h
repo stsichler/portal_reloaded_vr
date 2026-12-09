@@ -97,8 +97,6 @@ typedef bool(__thiscall* tTraceFirePortal)(void* thisptr, const Vector& vTraceSt
 typedef void(__thiscall* tPlayerPortalled)(void* thisptr, void* a2, __int64 a3);
 
 typedef int(__thiscall* tGetModeHeight)(void* thisptr);
-typedef int(__thiscall* tDrawSelf)(void* thisptr, int x, int y, int w, int h, const void* clr, float flApparentZ);
-typedef bool(__cdecl* tClipTransform)(const Vector& point, Vector* pClip);
 typedef void(__cdecl* tVGui_GetHudBounds)(int slot, int& x, int& y, int& w, int& h);
 typedef void(__cdecl* tVGui_GetPanelBounds)(int slot, int& x, int& y, int& w, int& h);
 
@@ -175,8 +173,6 @@ public:
 	static inline Hook<tTraceFirePortal> hkTraceFirePortal;
 
 	static inline Hook<tGetModeHeight> hkGetModeHeight;
-	static inline Hook<tDrawSelf> hkDrawSelf;
-	static inline Hook<tClipTransform> hkClipTransform;
 	static inline Hook<tPlayerPortalled> hkPlayerPortalled;
 	static inline Hook<tVGui_GetHudBounds> hkVGui_GetHudBounds;
 	static inline Hook<tVGui_GetPanelBounds> hkVGui_GetPanelBounds;
@@ -258,8 +254,6 @@ public:
 
 	// Crosshair
 	static int __fastcall dGetModeHeight(void* ecx, void* edx);
-	static int __fastcall dDrawSelf(void* ecx, void* edx, int x, int y, int w, int h, const void* clr, float flApparentZ);
-	static bool dClipTransform(const Vector& point, Vector* pScreen);
 	static void __fastcall dSetBounds(void* ecx, void* edx, int x, int y, int w, int h);
 	static void __fastcall dSetSize(void* ecx, void* edx, int wide, int tall);
 	static void __fastcall dGetScreenSize(void* ecx, void* edx, int& wide, int& tall);
@@ -272,7 +266,6 @@ public:
 
 	static void __fastcall dPush2DView(void* ecx, void* edx, IMatRenderContext* pRenderContext, const CViewSetup& view, int nFlags, ITexture* pRenderTarget, void* frustumPlanes);
 	static void __fastcall dRender(void* ecx, void* edx, vrect_t* rect);
-	static bool ScreenTransform(const Vector& point, Vector* pScreen, int width, int height);
 	static void __fastcall dGetClipRect(void* ecx, void* edx, int& x0, int& y0, int& x1, int& y1);
 
 	// Grabbable objects

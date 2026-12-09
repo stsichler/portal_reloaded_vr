@@ -121,7 +121,6 @@ Hooks::Hooks(Game *game)
 	hkTraceFirePortal.enableHook();
 	hkCWeaponPortalgun_FirePortal.enableHook();
 
-	hkDrawSelf.enableHook();
 	hkPlayerPortalled.enableHook();
 
 	//hkComputeError.enableHook();
@@ -213,12 +212,6 @@ int Hooks::initSourceHooks()
 	hkTraceFirePortal.createHook(TraceFirePortalAddr, &dTraceFirePortal);
 
 	hkCWeaponPortalgun_FirePortal.createHook((LPVOID)m_Game->m_Offsets->CWeaponPortalgun_FirePortal.address, &dCWeaponPortalgun_FirePortal);
-
-	LPVOID DrawSelfAddr = (LPVOID)(m_Game->m_Offsets->DrawSelf.address);
-	hkDrawSelf.createHook(DrawSelfAddr, &dDrawSelf);
-	
-	LPVOID ClipTransformAddr = (LPVOID)(m_Game->m_Offsets->ClipTransform.address);
-	hkClipTransform.createHook(ClipTransformAddr, &dClipTransform);
 
 	// Portalling
 	LPVOID PlayerPortalledAddr = (LPVOID)(m_Game->m_Offsets->PlayerPortalled.address);
@@ -870,54 +863,6 @@ void __fastcall Hooks::dPlayerPortalled(void* ecx, void* edx, void* a2, __int64 
 int Hooks::dGetModeHeight(void* ecx, void* edx) {
 	//std::cout << "dGetModeHeight\n";
 	return m_VR->m_RenderHeight;
-}
-
-bool Hooks::dClipTransform(const Vector& point, Vector* pScreen)
-{
-	return hkClipTransform.fOriginal(point, pScreen);
-}
-
-bool Hooks::ScreenTransform(const Vector& point, Vector* pScreen, int width, int height)
-{
-	bool retval = hkClipTransform.fOriginal(point, pScreen);
-
-	pScreen->x = 0.5f * (pScreen->x + 1.0f) * width;
-	pScreen->y = 0.5f * (-pScreen->y + 1.0f) * height;
-
-	return retval;
-}
-
-int __fastcall Hooks::dDrawSelf(void* ecx, void* edx, int x, int y, int w, int h, const void* clr, float flApparentZ) {
-	//std::cout << "dDrawSelf - X: " << x << ", Y: " << y << ", W: " << w << ", H: " << h << ", Z: " << flApparentZ << "\n";
-
-	//int playerIndex = m_Game->m_EngineClient->GetLocalPlayer();
-
-	//auto viewport = m_Game->m_ClientMode->GetViewport();
-
-	int newX = x;
-	int	newY = y;
-
-	if (m_VR->m_IsVREnabled)
-	{
-		int windowWidth, windowHeight;
-		m_Game->m_MaterialSystem->GetRenderContext()->GetWindowSize(windowWidth, windowHeight);
-
-		Vector screen = { 0, 0, 0 };
-
-		//Vector vec = m_VR->m_AimPos - m_VR->GetRightControllerAbsPos();
-
-		//newZ = 1.0 / sqrt(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
-
-		ScreenTransform(m_VR->m_AimPos, &screen, m_VR->m_RenderWidth, m_VR->m_RenderHeight);
-
-		int offsetX = x - (windowWidth * 0.5f);
-		int offsetY = y - (windowHeight * 0.5f);
-
-		newX = screen.x + offsetX;
-		newY = screen.y + offsetY;
-	}
-
-	return hkDrawSelf.fOriginal(ecx, newX, newY, w, h, clr, flApparentZ);
 }
 
 void __cdecl Hooks::dVGui_GetHudBounds(int slot, int& x, int& y, int& w, int& h) {
