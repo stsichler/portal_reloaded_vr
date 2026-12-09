@@ -236,6 +236,22 @@ void VR::Shutdown()
     std::cout << "[VR] game quits, VR connection ended\n";
 }
 
+// SeatedMode can change while the game runs; the position is measured anew then, once the poses
+// are from the new space: WaitGetPoses still reports the old one for a while (Revolution, c8633d9).
+void VR::UpdateTrackingSpace()
+{
+    m_TrackingSpaceSettleFrames = (std::max)(m_TrackingSpaceSettleFrames - 1, 0);
+
+    const vr::ETrackingUniverseOrigin wanted = m_SeatedMode ? vr::TrackingUniverseSeated : vr::TrackingUniverseStanding;
+    if (vr::VRCompositor()->GetTrackingSpace() == wanted)
+        return;
+    vr::VRCompositor()->SetTrackingSpace(wanted);
+    m_InitialPosReset = false;
+    m_TrackingSpaceSettleFrames = 90;
+    RepositionOverlays();
+    std::cout << "[VR] tracking space: " << (m_SeatedMode ? "seated" : "standing") << "\n";
+}
+
 void VR::Update()
 {
     if (!m_IsInitialized || !m_Game->m_Initialized)
@@ -264,13 +280,16 @@ void VR::Update()
     }
 
     SubmitVRTextures();
+    UpdateTrackingSpace();
     UpdatePosesAndActions();
     UpdateTracking();
 
-    if (!m_InitialPosReset)
+    if (!m_InitialPosReset && !m_TrackingSpaceSettleFrames && m_Poses[vr::k_unTrackedDeviceIndex_Hmd].bPoseIsValid)
     {
         if (m_SeatedMode)
             ResetPosition();
+        else
+            m_Center.z = 0; // standing: height above the floor
         m_InitialPosReset = true;
     }
 

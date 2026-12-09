@@ -202,6 +202,7 @@ public:
 	bool m_OverrideEyeAngles = false;
 	std::chrono::steady_clock::time_point m_PrevFrameTime;
 	bool m_InitialPosReset = false;
+	int m_TrackingSpaceSettleFrames = 0; // until the poses are from the current tracking space
 
 	float m_TurnSpeed = 0.15;
 	bool m_SnapTurning = true;
@@ -299,6 +300,7 @@ public:
 	bool CheckDigitalActionChanged(vr::VRActionHandle_t& actionHandle, bool& state);
 	bool GetAnalogActionData(vr::VRActionHandle_t &actionHandle, vr::InputAnalogActionData_t &analogDataOut);
 	void ResetPosition();
+	void UpdateTrackingSpace();
 	// The room moves along with the player's eyes by step (world units): the head stays (roomscale.cpp).
 	void MoveRoom(const Vector &step);
 	void GetPoseData(vr::TrackedDevicePose_t &poseRaw, TrackedDevicePoseData &poseOut);
