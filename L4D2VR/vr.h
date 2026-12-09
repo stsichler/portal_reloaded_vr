@@ -215,7 +215,7 @@ public:
 	bool m_6DOF = true;
 	bool m_SeatedMode = false;
 	bool m_Roomscale = true; // the player follows the head walking in the room (roomscale.cpp)
-	float m_BodyHeight = 170.0f; // cm; seated, the eyes are kEyeBelowCrown lower
+	float m_BodyHeight = 170.0f; // cm: the player's body is as tall (player_scale.cpp); seated, the eyes are kEyeBelowCrown lower
 	static constexpr float kEyeBelowCrown = 11.0f; // cm, about the same for all adults
 	float m_HudDistance = 1.3;
 	float m_HudSize = 4.0;

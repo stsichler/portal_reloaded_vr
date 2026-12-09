@@ -6,6 +6,7 @@
 #include "sdk_server.h"
 #include "vr.h"
 #include "offsets.h"
+#include "player_scale.h"
 #include "portal_view.h"
 #include "portal_vis.h"
 #include "roomscale.h"
@@ -60,6 +61,7 @@ Hooks::Hooks(Game *game)
 	Rumble::Install();
 	Hints::Install();
 	PortalVis::Install();
+	PlayerScale::Install();
 	InstallShutdownHook();
 	VRMenu::Install();
 

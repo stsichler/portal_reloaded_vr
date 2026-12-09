@@ -500,6 +500,7 @@
     <ClInclude Include="roomscale.h" />
     <ClInclude Include="rumble.h" />
     <ClInclude Include="hints.h" />
+    <ClInclude Include="player_scale.h" />
     <ClInclude Include="vtables.h" />
     <ClInclude Include="convars.h" />
     <ClInclude Include="vr_menu.h" />
@@ -667,6 +668,7 @@
     <ClCompile Include="vignette.cpp" />
     <ClCompile Include="rumble.cpp" />
     <ClCompile Include="hints.cpp" />
+    <ClCompile Include="player_scale.cpp" />
     <ClCompile Include="vtables.cpp" />
     <ClCompile Include="window_view.cpp" />
     <ClCompile Include="convars.cpp" />

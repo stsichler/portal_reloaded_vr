@@ -42,6 +42,9 @@
     <ClInclude Include="hints.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="player_scale.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="vtables.h">
       <Filter>Source Files</Filter>
     </ClInclude>
@@ -885,6 +888,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="hints.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="player_scale.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="vtables.cpp">
