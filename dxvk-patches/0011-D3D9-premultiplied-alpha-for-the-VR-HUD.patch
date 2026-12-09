@@ -1,4 +1,4 @@
-From 2f344c106c87223438623234bc907df87b339f2b Mon Sep 17 00:00:00 2001
+From aef52dd55aec5c495c064bf8c7abe3e29166f53d Mon Sep 17 00:00:00 2001
 From: Stefan Sichler <stsichler@web.de>
 Date: Wed, 9 Dec 2026 15:14:13 +0100
 Subject: [PATCH] D3D9: premultiplied alpha for the VR HUD
@@ -16,7 +16,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  4 files changed, 30 insertions(+)
 
 diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
-index 461c282b..49633cf5 100644
+index 3dd117cb..3e3cb65a 100644
 --- a/src/d3d9/d3d9_device.cpp
 +++ b/src/d3d9/d3d9_device.cpp
 @@ -5838,6 +5838,17 @@ namespace dxvk {
@@ -67,10 +67,10 @@ index 7d96de52..c63a8d26 100644
      uint32_t                        m_activeTexturesToUpload = 0;
      uint32_t                        m_activeTexturesToGen    = 0;
 diff --git a/src/d3d9/d3d9_vr.cpp b/src/d3d9/d3d9_vr.cpp
-index aa170ac3..0006feab 100644
+index 883cd365..5aedb819 100644
 --- a/src/d3d9/d3d9_vr.cpp
 +++ b/src/d3d9/d3d9_vr.cpp
-@@ -149,6 +149,12 @@ namespace dxvk {
+@@ -146,6 +146,12 @@ namespace dxvk {
              return D3D_OK;
          }
  
