@@ -104,6 +104,15 @@ namespace
     }
     uint32_t g_RenderWidth = 1832, g_RenderHeight = 1920;
     ETrackingUniverseOrigin g_TrackingSpace = TrackingUniverseStanding;
+    // Like SteamVR: the seated space has its origin at the calibrated sitting head (here 1.2 m above
+    // the floor), and after SetTrackingSpace the poses stay in the former space for a while.
+    // Poses set by the control connection and stored overlay transforms are standing.
+    constexpr float kSeatedOriginHeight = 1.2f;
+    constexpr uint64_t kTrackingSpaceLag = 30; // frames
+    ETrackingUniverseOrigin g_PoseSpace = TrackingUniverseStanding;
+    uint64_t g_PoseSpaceFrom = 0; // frame from which the poses are in g_TrackingSpace
+
+    float SpaceHeight(ETrackingUniverseOrigin space) { return space == TrackingUniverseSeated ? kSeatedOriginHeight : 0.0f; }
 
     // Actions: name -> handle, and the values set by the control connection.
     std::map<std::string, VRActionHandle_t> g_ActionHandles;
@@ -405,12 +414,15 @@ namespace
     void FillPoses(TrackedDevicePose_t *poses, uint32_t count)
     {
         std::lock_guard<std::mutex> lock(g_Mutex);
+        if (g_Frame >= g_PoseSpaceFrom)
+            g_PoseSpace = g_TrackingSpace;
         for (uint32_t i = 0; i < count; ++i)
         {
             poses[i] = {};
             if (i >= kDevices)
                 continue;
             poses[i].mDeviceToAbsoluteTracking = PoseMatrix(g_Poses[i]);
+            poses[i].mDeviceToAbsoluteTracking.m[1][3] -= SpaceHeight(g_PoseSpace);
             poses[i].eTrackingResult = TrackingResult_Running_OK;
             poses[i].bPoseIsValid = true;
             poses[i].bDeviceIsConnected = true;
@@ -989,7 +1001,15 @@ namespace
     class Compositor : public headless::StubIVRCompositor
     {
     public:
-        void SetTrackingSpace(ETrackingUniverseOrigin origin) override { g_TrackingSpace = origin; }
+        void SetTrackingSpace(ETrackingUniverseOrigin origin) override
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            if (origin != g_TrackingSpace)
+                g_PoseSpaceFrom = g_Frame + kTrackingSpaceLag;
+            g_TrackingSpace = origin;
+            Log("tracking space %s, poses follow at frame %llu", origin == TrackingUniverseSeated ? "seated" : "standing",
+                (unsigned long long)g_PoseSpaceFrom);
+        }
         ETrackingUniverseOrigin GetTrackingSpace() override { return g_TrackingSpace; }
 
         // Paces frames like a headset at g_FrameRate.
@@ -1281,7 +1301,10 @@ namespace
             std::lock_guard<std::mutex> lock(g_Mutex);
             auto it = g_Overlays.find(handle);
             float u, v, distance;
-            if (it == g_Overlays.end() || !params || !RayHit(it->second, params->vSource.v, params->vDirection.v, u, v, distance))
+            if (it == g_Overlays.end() || !params)
+                return false;
+            float source[3] = { params->vSource.v[0], params->vSource.v[1] + SpaceHeight(params->eOrigin), params->vSource.v[2] };
+            if (!RayHit(it->second, source, params->vDirection.v, u, v, distance))
                 return false;
             if (results)
             {
@@ -1313,13 +1336,14 @@ namespace
             return VROverlayError_None;
         }
 
-        EVROverlayError SetOverlayTransformAbsolute(VROverlayHandle_t handle, ETrackingUniverseOrigin, const HmdMatrix34_t *transform) override
+        EVROverlayError SetOverlayTransformAbsolute(VROverlayHandle_t handle, ETrackingUniverseOrigin origin, const HmdMatrix34_t *transform) override
         {
             std::lock_guard<std::mutex> lock(g_Mutex);
             auto it = g_Overlays.find(handle);
             if (it == g_Overlays.end())
                 return VROverlayError_UnknownOverlay;
             it->second.transform = *transform;
+            it->second.transform.m[1][3] += SpaceHeight(origin); // stored standing
             it->second.hasTransform = true;
             it->second.headRelative = false;
             return VROverlayError_None;
@@ -1614,7 +1638,13 @@ namespace
             std::ostringstream out;
             out << "ok frame " << g_Frame << " actions " << g_ActionHandles.size() << " overlays";
             for (const auto &overlay : g_Overlays)
+            {
                 out << " " << overlay.second.key << (overlay.second.visible ? ":visible" : ":hidden");
+                // Where an absolute overlay is, standing (meters above the floor).
+                if (overlay.second.hasTransform && !overlay.second.headRelative)
+                    out << "@" << overlay.second.transform.m[0][3] << "," << overlay.second.transform.m[1][3] << ","
+                        << overlay.second.transform.m[2][3];
+            }
             return out.str();
         }
         if (cmd == "actions")
