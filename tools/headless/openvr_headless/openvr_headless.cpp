@@ -422,7 +422,8 @@ namespace
         region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         region.imageSubresource.layerCount = 1;
         region.imageExtent = { tex.m_nWidth, tex.m_nHeight, 1 };
-        vkCmdCopyImageToBuffer(cmd, (VkImage)tex.m_nImage, VK_IMAGE_LAYOUT_GENERAL, buffer, 1, &region);
+        // The layout SteamVR expects at Submit (the mod's D3D9VR::BeginSubmit).
+        vkCmdCopyImageToBuffer(cmd, (VkImage)tex.m_nImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
