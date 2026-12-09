@@ -265,7 +265,9 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		Roomscale::Reset();
 		m_VR->HideAimDot();
 		m_VR->HideVignette();
-		return hkRenderView.fOriginal(ecx, setup, hudViewSetup, nClearFlags, whatToDraw);
+		// The flat view behind the pause menu (shown in the headset) without the gun: it would be at
+		// the controller's place in front of that camera, big over the menu.
+		return hkRenderView.fOriginal(ecx, setup, hudViewSetup, nClearFlags, whatToDraw & ~RENDERVIEW_DRAWVIEWMODEL);
 	}
 
 	//VPanel* g_pFullscreenRootPanel = *(VPanel**)(m_Game->m_Offsets->g_pFullscreenRootPanel.address);
