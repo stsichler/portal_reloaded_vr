@@ -477,7 +477,7 @@ int Hooks::dWriteUsercmd(bf_write *buf, CUserCmd *to, CUserCmd *from)
 	if (m_VR->m_IsVREnabled)
 	{
 		// Where the shot starts, so that other players' games compute the same shot.
-		Vector controllerPos = m_VR->GetAimStart();
+		Vector controllerPos = m_VR->GetShotStart();
 		QAngle controllerAngles = m_VR->GetRightControllerAbsAngle();
 
 		buf->WriteChar(-2);
@@ -663,7 +663,7 @@ Vector* Hooks::dWeapon_ShootPosition(void* ecx, void* edx, Vector* eyePos)
 	auto& vrPlayer = m_Game->m_PlayersVRInfo[index];
 
 	if (m_VR->m_IsVREnabled && localIndex == index) {
-		*result = m_VR->GetAimStart();
+		*result = m_VR->GetShotStart();
 	}
 	else if (vrPlayer.isUsingVR)
 	{
@@ -702,7 +702,7 @@ bool __fastcall Hooks::dTraceFirePortal(void* ecx, void* edx, const Vector& vTra
 			auto& vrPlayer = m_Game->m_PlayersVRInfo[index];
 
 			if (m_VR->m_IsVREnabled && localIndex == index) {
-				vNewTraceStart = m_VR->GetAimStart();
+				vNewTraceStart = m_VR->GetShotStart();
 				vNewDirection = m_VR->m_RightControllerForward;
 			}
 			else if (vrPlayer.isUsingVR)

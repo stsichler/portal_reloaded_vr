@@ -66,7 +66,8 @@ void VR::UpdateAimDot(const Vector &viewOrigin)
     if (m_AimDotHandle == vr::k_ulOverlayHandleInvalid)
         return;
 
-    bool show = m_AimMode == kAimMode_Dot && m_DrawCrosshair;
+    // Not while the shot starts at the eyes (UpdateShotStart): seen from the muzzle it would mislead.
+    bool show = m_AimMode == kAimMode_Dot && m_DrawCrosshair && !m_ShotFromEyes;
     if (show)
     {
         auto player = reinterpret_cast<uintptr_t *>(m_Game->GetClientEntity(m_Game->m_EngineClient->GetLocalPlayer()));

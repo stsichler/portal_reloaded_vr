@@ -86,6 +86,7 @@ public:
 	Vector m_HmdPosRelativePrev = { 0,0,0 };
 
 	Vector m_AimPos = { 0, 0, 0 };
+	bool m_ShotFromEyes = false; // see UpdateShotStart
 	bool m_Traced = false;
 
 	Vector m_Center = { 0,0,0 };
@@ -269,6 +270,9 @@ public:
 	Vector GetRightControllerAbsPos(Vector eyePosition = {0, 0, 0});
 	Vector GetRecommendedViewmodelAbsPos(Vector eyePosition);
 	Vector GetAimStart(Vector eyePosition = {0, 0, 0});
+	// Where the shot starts: GetAimStart, or the game's eyes if a wall is between them.
+	Vector GetShotStart();
+	void UpdateShotStart(uint32_t *localPlayer);
 	Vector GetMuzzle(Vector eyePosition = {0, 0, 0});
 	// AimMode 1: a dot where the shot would land, as an overlay (aim_dot.cpp).
 	void CreateAimDot();

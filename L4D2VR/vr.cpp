@@ -1219,6 +1219,7 @@ void VR::UpdateTracking()
     // The aim trace needs the controller pose of this frame (position relative to the HMD and
     // direction, both rotated by m_RotationOffset). Done before they were updated, the laser was
     // one frame behind, which showed after a snap turn.
+    UpdateShotStart((uint32_t*)localPlayer);
     m_AimPos = Trace((uint32_t*)localPlayer);
 
     if (m_AimMode == 2) {
@@ -1227,7 +1228,8 @@ void VR::UpdateTracking()
         auto activeWeaponAddr = (*(int(__thiscall**)(void*))(*(uintptr_t*)portalPlayer + 968))(portalPlayer);
         //auto activeWeaponAddr = (*(int(__thiscall**)(void*))(*(uintptr_t*)m_Game->m_Offsets->GetActivePortalWeapon.address))(portalPlayer);
 
-        if (activeWeaponAddr && m_DrawCrosshair) {
+        // No laser while the shot starts at the eyes: it would start at the muzzle.
+        if (activeWeaponAddr && m_DrawCrosshair && !m_ShotFromEyes) {
             CWeaponPortalBase* activeWeapon = (CWeaponPortalBase*)activeWeaponAddr;
 
             if (portalPlayer->m_PointLaser) {
@@ -1277,8 +1279,30 @@ Vector VR::GetViewOriginRight(Vector setupOrigin)
     return viewOriginRight;
 }
 
+// The hand can reach through a wall or a portal while the player's eyes in the game are still in
+// front of it. If something is between the eyes and the aim start, the shot starts at the eyes, so
+// that it can't land behind the wall (as in Revolution). Aim dot and laser are off then.
+void VR::UpdateShotStart(uint32_t *localPlayer)
+{
+    CGameTrace trace;
+    Ray_t ray;
+    CTraceFilterSkipNPCsAndPlayers tracefilter((IHandleEntity*)localPlayer, 0);
+    ray.Init(m_SetupOrigin, GetAimStart());
+    m_Game->m_EngineTrace->TraceRay(ray, MASK_SHOT | MASK_SHOT_HULL, &tracefilter, &trace);
+
+    const bool blocked = trace.fraction < 1.0f;
+    if (blocked != m_ShotFromEyes)
+        std::cout << "[VR] shot starts at the " << (blocked ? "eyes" : "muzzle") << "\n";
+    m_ShotFromEyes = blocked;
+}
+
+Vector VR::GetShotStart()
+{
+    return m_ShotFromEyes ? m_SetupOrigin : GetAimStart();
+}
+
 Vector VR::Trace(uint32_t* localPlayer) {
-    Vector vecStart = GetAimStart();
+    Vector vecStart = GetShotStart();
     Vector vecEnd = vecStart + m_RightControllerForward * MAX_TRACE_LENGTH;
 
     CGameTrace trace;
