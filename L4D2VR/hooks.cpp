@@ -333,6 +333,7 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 
 	Vector position = setup.origin;
 
+	bool jumped = false;
 	if (m_VR->m_ApplyPortalRotationOffset) {
 		Vector vec = position - m_VR->m_SetupOrigin;
 		float distance = sqrt(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
@@ -361,6 +362,7 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 				<< m_VR->m_PortalRotationOffset.y << " deg\n";
 
 			m_VR->m_ApplyPortalRotationOffset = false;
+			jumped = true;
 		}
 	}
 
