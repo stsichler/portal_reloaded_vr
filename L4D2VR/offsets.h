@@ -72,6 +72,11 @@ public:
     // CalcViewModelView above calls via [edx+0x38c]. Reads m_vecLastFacing at this+0xdb8 and
     // gpGlobals->frametime (+0x10); ret 0xc.
     Offset CalcViewModelLag =            { "client.dll", 0x51090, "53 8B DC 83 EC 08 83 E4 F0 83 C4 04 55 8B 6B 04 89 6C 24 04 8B EC 83 EC 3C 56 6A 00 6A 00 8D 45 E8 8B F1 8B 4B 0C 50 51 E8 ? ? ? ? 8B 15 ? ? ? ? F3 0F 10 42 10" };
+    // C_WeaponPortalgun::AddViewmodelBob(viewModel, origin, angles), vtable [303] (+0x4bc), ret 0xc.
+    // Called by C_BaseViewModel::CalcViewModelView (rva 0x50df0, call [eax+0x4bc] right before the
+    // lag call above). Starts with AngleVectors(angles) (rva 0x5816b0) and CalcViewmodelBob ([304]),
+    // then adds the bob globals (rva 0x9fcf78 is one) times the constant at rva 0x73bfdc.
+    Offset AddViewmodelBob =             { "client.dll", 0x3DB0A0, "55 8B EC 83 EC 7C 53 8B 5D 10 56 57 8D 45 E8 50 8B F1 8D 4D D0 51 8D 55 F4 52 53 E8 ? ? ? ? 8B 06 8B 90 C0 04 00 00" };
     // CParticleMgr::Simulate(frameTime), __thiscall, ret 4: moves the particles to their control
     // points. Only caller: CHLClient::FrameStageNotify at render start (call at rva 0xd6241, 0x22
     // after pushing "ParticleMgr()->Simulate" for the profiler), after SetUpView has placed the gun

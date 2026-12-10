@@ -75,6 +75,7 @@ typedef bool(__thiscall *tCreateMove)(void *thisptr, float flInputSampleTime, CU
 typedef void(__thiscall *tEndFrame)(PVOID);
 typedef void(__thiscall *tCalcViewModelView)(void *thisptr, const Vector &eyePosition, const QAngle &eyeAngles);
 typedef void(__thiscall *tCalcViewModelLag)(void *thisptr, Vector &origin, QAngle &angles, QAngle &originalAngles);
+typedef void(__thiscall *tAddViewmodelBob)(void *thisptr, void *viewModel, Vector &origin, QAngle &angles);
 typedef void(__thiscall *tParticleSimulate)(void *thisptr, float frameTime);
 typedef float(__thiscall *tProcessUsercmds)(void *thisptr, edict_t *player, void *buf, int numcmds, int totalcmds, int dropped_packets, bool ignore, bool paused);
 typedef int(__cdecl *tReadUsercmd)(void *buf, CUserCmd *move, CUserCmd *from);
@@ -154,6 +155,7 @@ public:
 	static inline Hook<tEndFrame> hkEndFrame;
 	static inline Hook<tCalcViewModelView> hkCalcViewModelView;
 	static inline Hook<tCalcViewModelLag> hkCalcViewModelLag;
+	static inline Hook<tAddViewmodelBob> hkAddViewmodelBob;
 	static inline Hook<tParticleSimulate> hkParticleSimulate;
 	static inline Hook<tProcessUsercmds> hkProcessUsercmds;
 	static inline Hook<tReadUsercmd> hkReadUsercmd;
@@ -224,6 +226,7 @@ public:
 	static void __fastcall dEndFrame(void *ecx, void *edx);
 	static void __fastcall dCalcViewModelView(void *ecx, void *edx, const Vector &eyePosition, const QAngle &eyeAngles);
 	static void __fastcall dCalcViewModelLag(void *ecx, void *edx, Vector &origin, QAngle &angles, QAngle &originalAngles);
+	static void __fastcall dAddViewmodelBob(void *ecx, void *edx, void *viewModel, Vector &origin, QAngle &angles);
 	static void __fastcall dParticleSimulate(void *ecx, void *edx, float frameTime);
 	static int dServerFireTerrorBullets(int playerId, const Vector &vecOrigin, const QAngle &vecAngles, int a4, int a5, int a6, float a7);
 	static int dClientFireTerrorBullets(int playerId, const Vector &vecOrigin, const QAngle &vecAngles, int a4, int a5, int a6, float a7);

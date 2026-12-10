@@ -104,6 +104,7 @@ Hooks::Hooks(Game *game)
 	//hkGetRenderTarget.enableHook();
 	hkCalcViewModelView.enableHook();
 	hkCalcViewModelLag.enableHook();
+	hkAddViewmodelBob.enableHook();
 	hkParticleSimulate.enableHook();
 
 	hkProcessUsercmds.enableHook();
@@ -160,6 +161,7 @@ int Hooks::initSourceHooks()
 	LPVOID calcViewModelViewAddr = (LPVOID)(m_Game->m_Offsets->CalcViewModelView.address);
 	hkCalcViewModelView.createHook(calcViewModelViewAddr, &dCalcViewModelView);
 	hkCalcViewModelLag.createHook((LPVOID)(m_Game->m_Offsets->CalcViewModelLag.address), &dCalcViewModelLag);
+	hkAddViewmodelBob.createHook((LPVOID)(m_Game->m_Offsets->AddViewmodelBob.address), &dAddViewmodelBob);
 	hkParticleSimulate.createHook((LPVOID)(m_Game->m_Offsets->ParticleSimulate.address), &dParticleSimulate);
 
 	LPVOID ProcessUsercmdsAddr = (LPVOID)(m_Game->m_Offsets->ProcessUsercmds.address);
@@ -553,6 +555,14 @@ void __fastcall Hooks::dCalcViewModelLag(void *ecx, void *edx, Vector &origin, Q
 {
 	if (!m_VR->m_IsVREnabled)
 		hkCalcViewModelLag.fOriginal(ecx, origin, angles, originalAngles);
+}
+
+// The game's bob swings the gun while walking (sideways up to 0.5 units, measured headless). In VR
+// it stays in the hand, as in Portal: Revolution VR.
+void __fastcall Hooks::dAddViewmodelBob(void *ecx, void *edx, void *viewModel, Vector &origin, QAngle &angles)
+{
+	if (!m_VR->m_IsVREnabled)
+		hkAddViewmodelBob.fOriginal(ecx, viewModel, origin, angles);
 }
 
 // The poses of the frame (frame_submit.cpp: those SteamVR gave after the frame before), before the
