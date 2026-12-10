@@ -64,6 +64,32 @@ To report a problem, [open an issue](https://github.com/stsichler/portal_reloade
 
 Note: After building, it will attempt to copy the new d3d9.dll to your Portal Reloaded/bin directory.
 
+### On Linux
+With MSVC under Wine ([msvc-wine](https://github.com/mstorsjo/msvc-wine); needs `wine`, `msitools`, `python3`):
+
+```sh
+# MSVC, once (Visual Studio 17, x86)
+git clone https://github.com/mstorsjo/msvc-wine && cd msvc-wine
+./vsdownload.py --accept-license --major 17 --architecture x86 --dest ~/opt/msvc
+./install.sh ~/opt/msvc && cd ..
+
+# Sources
+git clone --recursive https://github.com/stsichler/portal_reloaded_vr && cd portal_reloaded_vr
+git -C dxvk am "$PWD"/dxvk-patches/*.patch
+
+# Build (Release, RelWithDebInfo or Debug)
+. ~/opt/msvc/bin/x86/msvcenv.sh
+export VCInstallDir_170="$MSVCBASE\\" VCToolsInstallDir_170="$MSVCDIR\\"
+~/opt/msvc/bin/x86/msbuild l4d2vr.sln /p:Configuration=Release /p:Platform=x86 \
+    /p:PostBuildEventUseInBuild=false > msbuild.log 2>&1
+```
+
+Result: `Release/d3d9.dll`. Under Wine:
+* msvc-wine's `msbuild` only sets the variables of VS 18; the project needs VS 17 (`v143`), hence the `export`.
+* No `/m`: MSBuild's worker nodes end the build silently.
+* Output into a file, not a pipe: `mspdbsrv.exe` keeps a pipe open for 10 minutes after the build.
+* `PostBuildEventUseInBuild=false` skips the copy into the game folder (a Windows path).
+
 ## Based on
 * Brilliant Portal 2 VR mod from [Gistix](https://github.com/Gistix/portal2vr)
 * Portal Reloaded adaptions from [Scriptor25](https://github.com/Scriptor25)
