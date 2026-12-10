@@ -101,6 +101,11 @@ Result: `Release/d3d9.dll`. Under Wine:
 * [dxvk](https://github.com/TheIronWolfModding/dxvk/tree/vr-dx9-rel)
 * [source-sdk-2013](https://github.com/ValveSoftware/source-sdk-2013/)
 
+## License
+The mod's code is licensed under the [GNU GPL v3](COPYING), like [portal2vr](https://github.com/Gistix/portal2vr) it is based on. Exceptions:
+* `L4D2VR/sdk/`: Valve's [Source 1 SDK License](L4D2VR/sdk/LICENSE.txt). It allows distribution only for free, so this mod must stay free of charge.
+* The Portal Reloaded logo (`imgs/logo.png`) isn't covered by the GPL and belongs to the game's makers.
+
 ## Third-party licenses
 * [MinHook](https://github.com/TsudaKageyu/minhook): Copyright (C) 2009-2017 Tsuda Kageyu; Hacker Disassembler Engine: Copyright (c) 2008-2009 Vyacheslav Patkov. BSD 2-Clause License, see [LICENSE.txt](https://github.com/TsudaKageyu/minhook/blob/master/LICENSE.txt).
 * [OpenVR](https://github.com/ValveSoftware/openvr): Copyright (c) 2015, Valve Corporation. BSD 3-Clause License, see [thirdparty/openvr/LICENSE](thirdparty/openvr/LICENSE).
