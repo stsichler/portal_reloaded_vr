@@ -1675,7 +1675,7 @@ void VR::ParseConfigFile()
     parseOrDefault("Roomscale", m_Roomscale, true);
     parseOrDefault("BodyHeight", m_BodyHeight, 170.0f);
     parseOrDefault("HudDistance", m_HudDistance, 0.8f);
-    parseOrDefault("RenderAhead", m_RenderAhead, false);
+    parseOrDefault("RenderAhead", m_RenderAhead, true);
     parseOrDefault("AimMode", m_AimMode, 1);
     parseOrDefault("RenderWindow", m_RenderWindow, 0);
     parseXYZOrDefaultZero("ViewmodelPosCustomOffset", m_ViewmodelPosCustomOffset);

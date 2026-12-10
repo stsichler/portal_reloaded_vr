@@ -242,7 +242,7 @@ public:
 	bool m_PlaceOverlays = true; // once the poses are valid and from the current tracking space
 
 	// Submit thread (frame_submit.cpp). Guarded by m_SubmitMutex: the job and the poses.
-	bool m_RenderAhead = false; // the next frame renders without waiting for the newest head pose
+	bool m_RenderAhead = true; // the next frame renders without waiting for the newest head pose
 	std::thread m_SubmitThread;
 	std::mutex m_SubmitMutex;
 	std::condition_variable m_SubmitCond;
