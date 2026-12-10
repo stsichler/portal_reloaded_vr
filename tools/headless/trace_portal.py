@@ -13,11 +13,12 @@ A frame that differs from its neighbours is a twitch. 'J': the frame the view tu
 Usage: trace_portal.py [l4d2vr_debug.log]
 """
 import math
+import os
 import re
 import sys
 
-LOG = sys.argv[1] if len(sys.argv) > 1 else \
-    '/home/stefan/.local/share/Steam/steamapps/common/Portal Reloaded/l4d2vr_debug.log'
+LOG = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser(
+    '~/.local/share/Steam/steamapps/common/Portal Reloaded/l4d2vr_debug.log')
 
 
 def vec(text):

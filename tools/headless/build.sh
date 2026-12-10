@@ -7,8 +7,8 @@ set -euo pipefail
 
 CONFIG=${1:-RelWithDebInfo}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-MSVC=${MSVC:-/home/stefan/opt/msvc}
-export WINEPREFIX=${WINEPREFIX:-/home/stefan/opt/wineprefix-msvc}
+MSVC=${MSVC:-$HOME/opt/msvc}
+export WINEPREFIX=${WINEPREFIX:-$HOME/opt/wineprefix-msvc}
 export WINEDEBUG=-all
 BIN=$MSVC/bin/x86
 

@@ -14,7 +14,6 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 STEAM=${STEAM:-$HOME/.local/share/Steam}
-[ -d "$STEAM" ] || STEAM=/home/stefan/.local/share/Steam
 GAME=${GAME:-$STEAM/steamapps/common/Portal Reloaded}
 PROTON=${PROTON:-$STEAM/steamapps/common/Proton 11.0}
 RUNTIME=${RUNTIME:-$STEAM/steamapps/common/SteamLinuxRuntime_4}
