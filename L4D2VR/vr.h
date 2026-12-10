@@ -239,7 +239,7 @@ public:
 	std::chrono::steady_clock::time_point m_PrevFrameTime;
 	bool m_InitialPosReset = false;
 	int m_TrackingSpaceSettleFrames = 0; // until the poses are from the current tracking space
-	bool m_PlaceOverlays = true; // once the poses are valid and from the current tracking space
+	bool m_PlaceOverlays = true; // first placement, once the poses are valid and from the current tracking space
 
 	// Submit thread (frame_submit.cpp). Guarded by m_SubmitMutex: the job and the poses.
 	bool m_RenderAhead = true; // the next frame renders without waiting for the newest head pose

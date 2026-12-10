@@ -251,8 +251,9 @@ void VR::UpdateTrackingSpace()
     vr::VRCompositor()->SetTrackingSpace(wanted);
     m_InitialPosReset = false;
     m_TrackingSpaceSettleFrames = 90;
-    // Not now: the menu would go to the head's position in the old space (seated: over 1 m too high).
-    m_PlaceOverlays = true;
+    // The menu stays where it is: it is placed in absolute space, and a jump to the head's direction
+    // a second later would surprise the player (Stefan). Its first placement waits for the settle
+    // frames (m_PlaceOverlays), else it goes to the head's position in the old space.
     std::cout << "[VR] tracking space: " << (m_SeatedMode ? "seated" : "standing") << "\n";
 }
 
