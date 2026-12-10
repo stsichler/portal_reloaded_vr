@@ -6,63 +6,79 @@
 </div>
 
 # Portal Reloaded VR Mod
-Portal Reloaded doesn't seem to have VAC; to be safe, the mod starts the game with `-insecure` itself. No launch options needed.
+Play [Portal Reloaded](https://store.steampowered.com/app/1255980/Portal_Reloaded/) in VR with SteamVR, on Windows or Linux (Proton).
 
 This game contains flashing lights and fast motion sequences.
 
 ## Things that work
-* Singleplayer, Multiplayer
-* 6DoF VR view, Seated Mode, Room-Scale Mode
-* Motion controls for portal gun and grabbable objects
-* 3rd portal (trigger of the hand without the portal gun)
-* Walk where the controller points; left-handed play: see `LeftHanded`, `WalkWithRightStick` and `HeadOrientedWalking` in `VR\config.txt`
+* Stereo view, head tracking, roomscale
+* Menu as headset overlay: laser pointer or stick
+* Walking where the controller points or where you look; snap or smooth turning; jumping, crouching
+* Portal gun in your hand: aim dot or laser; the time portal with the other hand
+* Picking up cubes
+* The player has your body height; playing seated
+* View turns with the portal you pass through
+* Comfort options, see [If you feel sick](#if-you-feel-sick)
+* HUD, hints and subtitles in the headset
+* Controller vibration: portal gun, damage
+* VR tab in the game's settings
 
-## Things that need fixing
-* ~~Initial player height is wrong and must be manually adapted~~
-* ~~Lighting effects of portal gun are misplaced~~
-* ~~Time portals can be placed when it should not be possible at all~~
-* ~~Use the game's own haptic feedback~~
-* ~~In-game UI and pause menu are broken~~
-* ~~6DoF and Roomscale needs to be reimplemented~~
+## Known issues
+* The aim point of the laser can look slightly off the barrel.
+
+Tested with Oculus Touch controllers (Quest 2). The bindings for Index and Vive Cosmos controllers are untested.
 
 ## How to use
-1. Download [PortalReloadedVR.zip](https://github.com/stsichler/portal_reloaded_vr/releases) and extract the files to your Portal Reloaded directory (steamapps\common\Portal Reloaded)
-2. Connect your headset, then launch Portal Reloaded.
-3. To recenter the camera height, press down on the left stick. To see the HUD, aim the controller up or down.
+1. Download [PortalReloadedVR.zip](https://github.com/stsichler/portal_reloaded_vr/releases/latest) and extract it to `steamapps/common/Portal Reloaded`.
+2. Start the game with SteamVR. No launch options needed: the mod adds `-insecure` itself (the game doesn't seem to have VAC).
+3. Adjust VR settings on the VR tab of the game's settings menu.
 
-## Troubleshooting
-If you have no audio:
-* Go to ```steamapps\common\Portal Reloaded\portal2_dlc3``` and execute ```UpdateSoundCache.cmd```
+Updates keep your settings. `Uninstall_Portal_Reloaded_VR_Mod.cmd` in the game folder removes the mod. An update of the game can break it.
 
-If the game isn't loading in VR:
-* Try opening SteamVR before the game
-* Disable SteamVR theater in [Steam settings](https://external-preview.redd.it/1WdLExouo_YKhTGT6C5GGrOjeWO7qNdIdDRvIRBhw-0.png?auto=webp&s=0d4447a9d954e1ec15b2c010cf50eeabd51f4197)
-* Try to [unblock access](https://winaero.com/how-to-unblock-files-downloaded-from-internet-in-windows-10/) to files that were extracted to `bin/` (`d3d9.dll` and `openvr_api.dll`)
+## Controls
+| Oculus Touch | In the game | In the menu |
+|---|---|---|
+| Left stick | Walk, click to recenter | Navigate |
+| Right stick | Turn | |
+| Right trigger | Blue portal | Click with the laser |
+| Right grip | Orange portal | |
+| Left trigger | Time portal | |
+| A | Jump | Select |
+| B | Use, pick up | Back |
+| Y | Pause menu | |
+| Left grip | Crouch | |
 
-If the game is stuttering, try: 
-* Steam Settings -> Shader Pre-Caching -> Allow background processing of Vulkan shaders
+You can change them in SteamVR's controller bindings.
 
-If you feel sick, change in `VR\config.txt` (applies at once):
-* `ApplyPitchAndRollPortalRotationOffset=false`: the view stays upright when you pass through a portal.
-* `VignetteWalking=0.8`: darkens the edges of the view while you walk with the stick.
-* Keep `SnapTurning=true`; with `false`, `VignetteTurning` darkens the edges while you turn.
+## Playing left-handed or seated
+Change these on the VR tab or in `Portal Reloaded/VR/config.txt`:
+* `LeftHanded=true`: the portal gun and its buttons change hands.
+* `WalkWithRightStick=true`: the right stick walks, the left one turns.
+* `HeadOrientedWalking=true`: the stick walks where you look.
+* `SeatedMode=true`: for playing seated.
+* `BodyHeight=170`: your body height (cm).
 
-If the game is crashing, try:
-* Lowering video settings
-* Disabling all add-ons then verifying integrity of game files
-* Re-installing the game
+## If you feel sick
+Change these on the VR tab or in `Portal Reloaded/VR/config.txt`, one after the other. They apply at once.
+1. `ApplyPitchAndRollPortalRotationOffset=false`: the view stays upright when you pass through a portal.
+2. `VignetteWalking=0.8`: darkens the edges of your view while you walk with the stick.
+3. Leave `SnapTurning=true`: the view jumps when you turn. With `false` it turns smoothly, and `VignetteTurning` darkens the edges meanwhile.
 
-To report a problem, [open an issue](https://github.com/stsichler/portal_reloaded_vr/issues) right after the game ended and attach `l4d2vr_debug.log` from the game folder. It starts over with each game start.
+## Problems
+* No audio: run `UpdateSoundCache.cmd` in `Portal Reloaded/portal2_dlc3`.
+* Game doesn't start in VR: start SteamVR first; switch off SteamVR's Desktop Game Theatre in Steam; [unblock](https://winaero.com/how-to-unblock-files-downloaded-from-internet-in-windows-10/) `bin/d3d9.dll` and `bin/openvr_api.dll`.
+* Stuttering: Steam settings > Shader Pre-Caching > allow background processing of Vulkan shaders.
+* Crashes: lower the video settings; disable add-ons and verify the game files.
+
+Otherwise please [open an issue](https://github.com/stsichler/portal_reloaded_vr/issues) right after the game ended and attach `l4d2vr_debug.log` from the game folder. It starts over with each game start.
 
 ## Build instructions
-1. Clone Repository
-2. Run ```git submodule update --init --recursive```
-3. Run ```dxvk-apply-patches.bat```
-4. Open l4d2vr.sln
-5. Set to x86 Debug, RelWithDebInfo or Release
-6. Build -> Build Solution
+### On Windows
+1. Clone the repository with `git clone --recursive`
+2. Run `dxvk-apply-patches.bat`
+3. Open `l4d2vr.sln`, set to x86 (Debug, Release or RelWithDebInfo), build
 
-Note: After building, it will attempt to copy the new d3d9.dll to your Portal Reloaded/bin directory.
+After building, `d3d9.dll` is copied to `Portal Reloaded/bin` (default Steam path), so the game must not be running.
 
 ### On Linux
 With MSVC under Wine ([msvc-wine](https://github.com/mstorsjo/msvc-wine); needs `wine`, `msitools`, `python3`):
@@ -90,16 +106,12 @@ Result: `Release/d3d9.dll`. Under Wine:
 * Output into a file, not a pipe: `mspdbsrv.exe` keeps a pipe open for 10 minutes after the build.
 * `PostBuildEventUseInBuild=false` skips the copy into the game folder (a Windows path).
 
-## Based on
-* Brilliant Portal 2 VR mod from [Gistix](https://github.com/Gistix/portal2vr)
-* Portal Reloaded adaptions from [Scriptor25](https://github.com/Scriptor25)
-* [l4d2vr](https://github.com/sd805/l4d2vr)
-  
-## Utilizes code from
-* [VirtualFortress2](https://github.com/PinkMilkProductions/VirtualFortress2)
-* [gmcl_openvr](https://github.com/Planimeter/gmcl_openvr/)
-* [dxvk](https://github.com/TheIronWolfModding/dxvk/tree/vr-dx9-rel)
-* [source-sdk-2013](https://github.com/ValveSoftware/source-sdk-2013/)
+## Acknowledgements
+Based on the [Portal 2 VR Mod](https://github.com/Gistix/portal2vr) from Gistix, with Portal Reloaded adaptions from [Scriptor25](https://github.com/Scriptor25), and the [L4D2 VR Mod](https://github.com/sd805/l4d2vr) from sd805. Uses code from [VirtualFortress2](https://github.com/PinkMilkProductions/VirtualFortress2), [gmcl_openvr](https://github.com/Planimeter/gmcl_openvr/), [dxvk](https://github.com/TheIronWolfModding/dxvk/tree/vr-dx9-rel) and [source-sdk-2013](https://github.com/ValveSoftware/source-sdk-2013/).
+
+Gistix accepts donations for the original mod:
+
+<a href="https://www.paypal.com/donate/?business=YL7TGWKPCC9H8&no_recurring=0&currency_code=USD"><img src="https://pics.paypal.com/00/s/MDAwNDljNmUtZWZiZS00ZTI1LWFiMTMtZTdhZmQ5NmU5ZDUx/file.PNG" alt="Donate Button" style="width:auto;height:100px;"></a>
 
 ## License
 The mod's code is licensed under the [GNU GPL v3](COPYING), like [portal2vr](https://github.com/Gistix/portal2vr) it is based on. Exceptions:
@@ -109,7 +121,3 @@ The mod's code is licensed under the [GNU GPL v3](COPYING), like [portal2vr](htt
 ## Third-party licenses
 * [MinHook](https://github.com/TsudaKageyu/minhook): Copyright (C) 2009-2017 Tsuda Kageyu; Hacker Disassembler Engine: Copyright (c) 2008-2009 Vyacheslav Patkov. BSD 2-Clause License, see [LICENSE.txt](https://github.com/TsudaKageyu/minhook/blob/master/LICENSE.txt).
 * [OpenVR](https://github.com/ValveSoftware/openvr): Copyright (c) 2015, Valve Corporation. BSD 3-Clause License, see [thirdparty/openvr/LICENSE](thirdparty/openvr/LICENSE).
-
-## Support the original author
-<a href="https://www.paypal.com/donate/?business=YL7TGWKPCC9H8&no_recurring=0&currency_code=USD"><img src="https://pics.paypal.com/00/s/MDAwNDljNmUtZWZiZS00ZTI1LWFiMTMtZTdhZmQ5NmU5ZDUx/file.PNG" alt="Donate Button" style="width:auto;height:100px;"></a>
-
