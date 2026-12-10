@@ -1,0 +1,213 @@
+From 7baf18b3da07bf48e3bd6b2c157dfc4d837853d1 Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Thu, 10 Dec 2026 01:12:25 +0100
+Subject: [PATCH] D3D9: SteamVR gets a Vulkan queue of its own
+
+SteamVR uses the queue it is given in WaitGetPoses too, not only in
+Submit. With the game rendering meanwhile on the same queue, NVIDIA
+reported a corrupted command stream (Xid 69/32) and the game and SteamVR
+hung. Now a second queue of the graphics family goes to SteamVR; the
+submit waits for SteamVR's copies on it instead of locking dxvk's queue.
+With a single graphics queue it is shared and locked, WaitGetPoses
+included (LockQueue). GetVRDesc gave the queue index as family index.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/d3d9/d3d9_vr.cpp      | 56 +++++++++++++++++++++++++++++++--------
+ src/d3d9/d3d9_vr.h        |  4 +++
+ src/dxvk/dxvk_adapter.cpp |  6 ++---
+ src/dxvk/dxvk_adapter.h   |  9 ++++++-
+ src/dxvk/dxvk_device.cpp  |  4 +++
+ src/dxvk/dxvk_device.h    |  4 +++
+ 6 files changed, 68 insertions(+), 15 deletions(-)
+
+diff --git a/src/d3d9/d3d9_vr.cpp b/src/d3d9/d3d9_vr.cpp
+index 68cba66d..a364eb10 100644
+--- a/src/d3d9/d3d9_vr.cpp
++++ b/src/d3d9/d3d9_vr.cpp
+@@ -60,8 +60,8 @@ namespace dxvk {
+             pDesc->Device = device->handle();
+             pDesc->PhysicalDevice = device->adapter()->handle();
+             pDesc->Instance = device->instance()->handle();
+-            pDesc->Queue = device->queues().graphics.queueHandle;
+-            pDesc->QueueFamilyIndex = device->queues().graphics.queueIndex;
++            pDesc->Queue = device->queues().vr.queueHandle;
++            pDesc->QueueFamilyIndex = device->queues().vr.queueFamily;
+ 
+             pDesc->Width = desc->Width;
+             pDesc->Height = desc->Height;
+@@ -120,11 +120,32 @@ namespace dxvk {
+             return D3D_OK;
+         }
+ 
+-        // SteamVR's Submit and SetOverlayTexture copy the images on dxvk's graphics queue (GetVRDesc)
+-        // and expect them in VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, the queue used by no one else
+-        // meanwhile (as Proton's vrclient does for d3d11). BeginSubmit puts the images into that
+-        // layout, waits for the GPU and locks the queue; EndSubmit undoes both. Null surfaces are
+-        // skipped; backBuffer adds the back buffer (menu overlay).
++        // SteamVR's Submit and SetOverlayTexture copy the images on the queue of GetVRDesc and
++        // expect them in VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL. BeginSubmit puts the images into that
++        // layout, waits for the GPU and locks the queue if dxvk shares it (as Proton's vrclient does
++        // for d3d11); EndSubmit undoes both, with a queue of SteamVR's own it waits for its copies
++        // instead. Null surfaces are skipped; backBuffer adds the back buffer (menu overlay).
++        bool SharedQueue() const
++        {
++            const DxvkDeviceQueueSet &queues = m_device->GetDXVKDevice()->queues();
++            return queues.vr.queueHandle == queues.graphics.queueHandle;
++        }
++
++        void LockVRQueue()
++        {
++            if (SharedQueue())
++                m_device->GetDXVKDevice()->lockSubmission();
++        }
++
++        void UnlockVRQueue()
++        {
++            const Rc<DxvkDevice> &device = m_device->GetDXVKDevice();
++            if (SharedQueue())
++                device->unlockSubmission();
++            else // ordered with the game's work on dxvk's queue: SteamVR's copies done before it
++                device->vkd()->vkQueueWaitIdle(device->queues().vr.queueHandle);
++        }
++
+         HRESULT STDMETHODCALLTYPE BeginSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer)
+         {
+             {
+@@ -133,13 +154,13 @@ namespace dxvk {
+                     m_device->TransformImage(image, image->info().layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+                 WaitDeviceIdle();
+             }
+-            m_device->GetDXVKDevice()->lockSubmission();
++            LockVRQueue();
+             return D3D_OK;
+         }
+ 
+         HRESULT STDMETHODCALLTYPE EndSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count, BOOL backBuffer)
+         {
+-            m_device->GetDXVKDevice()->unlockSubmission();
++            UnlockVRQueue();
+             D3D9DeviceLock lock = m_device->LockDevice();
+             for (const Rc<DxvkImage> &image : SubmittedImages(ppSurfaces, count, backBuffer))
+                 m_device->TransformImage(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image->info().layout);
+@@ -162,13 +183,26 @@ namespace dxvk {
+             const Rc<DxvkDevice> &device = m_device->GetDXVKDevice();
+             for (const Rc<DxvkImage> &image : SubmittedImages(ppSurfaces, count, FALSE))
+                 device->waitForResource(image, DxvkAccess::Read); // Read: any use, writes included
+-            device->lockSubmission();
++            LockVRQueue();
+             return D3D_OK;
+         }
+ 
+         HRESULT STDMETHODCALLTYPE UnlockSubmit()
+         {
+-            m_device->GetDXVKDevice()->unlockSubmission();
++            UnlockVRQueue();
++            return D3D_OK;
++        }
++
++        HRESULT STDMETHODCALLTYPE LockQueue()
++        {
++            LockVRQueue();
++            return D3D_OK;
++        }
++
++        HRESULT STDMETHODCALLTYPE UnlockQueue()
++        {
++            if (SharedQueue())
++                m_device->GetDXVKDevice()->unlockSubmission();
+             return D3D_OK;
+         }
+ 
+diff --git a/src/d3d9/d3d9_vr.h b/src/d3d9/d3d9_vr.h
+index 104ee626..68d90992 100644
+--- a/src/d3d9/d3d9_vr.h
++++ b/src/d3d9/d3d9_vr.h
+@@ -47,6 +47,10 @@ IDirect3DVR9 : public IUnknown{
+   virtual HRESULT STDMETHODCALLTYPE LockSubmit(IDirect3DSurface9 *const *ppSurfaces, UINT count) = 0;
+   virtual HRESULT STDMETHODCALLTYPE UnlockSubmit() = 0;
+   virtual HRESULT STDMETHODCALLTYPE RestoreLayout(IDirect3DSurface9 *const *ppSurfaces, UINT count) = 0;
++  // Around other SteamVR calls that may use the queue (WaitGetPoses): locks it only if SteamVR
++  // shares dxvk's queue (graphics family with one queue only).
++  virtual HRESULT STDMETHODCALLTYPE LockQueue() = 0;
++  virtual HRESULT STDMETHODCALLTYPE UnlockQueue() = 0;
+ };
+ 
+ #ifdef _MSC_VER
+diff --git a/src/dxvk/dxvk_adapter.cpp b/src/dxvk/dxvk_adapter.cpp
+index 33307e9b..a53c4060 100644
+--- a/src/dxvk/dxvk_adapter.cpp
++++ b/src/dxvk/dxvk_adapter.cpp
+@@ -409,7 +409,7 @@ namespace dxvk {
+     overallocInfo.overallocationBehavior = VK_MEMORY_OVERALLOCATION_BEHAVIOR_ALLOWED_AMD;
+     
+     // Create the requested queues
+-    float queuePriority = 1.0f;
++    const float queuePriorities[2] = { 1.0f, 1.0f };
+     std::vector<VkDeviceQueueCreateInfo> queueInfos;
+ 
+     std::unordered_set<uint32_t> queueFamiliySet;
+@@ -425,8 +425,8 @@ namespace dxvk {
+       graphicsQueue.pNext             = nullptr;
+       graphicsQueue.flags             = 0;
+       graphicsQueue.queueFamilyIndex  = family;
+-      graphicsQueue.queueCount        = 1;
+-      graphicsQueue.pQueuePriorities  = &queuePriority;
++      graphicsQueue.queueCount        = family == queueFamilies.graphics ? queueCount(family) : 1;
++      graphicsQueue.pQueuePriorities  = queuePriorities;
+       queueInfos.push_back(graphicsQueue);
+     }
+ 
+diff --git a/src/dxvk/dxvk_adapter.h b/src/dxvk/dxvk_adapter.h
+index f2fb1f0a..460955cf 100644
+--- a/src/dxvk/dxvk_adapter.h
++++ b/src/dxvk/dxvk_adapter.h
+@@ -168,7 +168,14 @@ namespace dxvk {
+      * \returns Indices for all queue families
+      */
+     DxvkAdapterQueueIndices findQueueFamilies() const;
+-    
++
++    /**
++     * \brief Queues the device gets of a family (VR mod: two of the graphics family if it has)
++     */
++    uint32_t queueCount(uint32_t family) const {
++      return std::min(m_queueFamilies[family].queueCount, 2u);
++    }
++
+     /**
+      * \brief Tests whether all required features are supported
+      * 
+diff --git a/src/dxvk/dxvk_device.cpp b/src/dxvk/dxvk_device.cpp
+index a31be08d..77563900 100644
+--- a/src/dxvk/dxvk_device.cpp
++++ b/src/dxvk/dxvk_device.cpp
+@@ -22,6 +22,10 @@ namespace dxvk {
+     auto queueFamilies = m_adapter->findQueueFamilies();
+     m_queues.graphics = getQueue(queueFamilies.graphics, 0);
+     m_queues.transfer = getQueue(queueFamilies.transfer, 0);
++    m_queues.vr = m_adapter->queueCount(queueFamilies.graphics) > 1
++      ? getQueue(queueFamilies.graphics, 1) : m_queues.graphics;
++    Logger::info(m_queues.vr.queueHandle != m_queues.graphics.queueHandle
++      ? "VR: SteamVR gets a queue of its own" : "VR: SteamVR shares the graphics queue");
+   }
+   
+   
+diff --git a/src/dxvk/dxvk_device.h b/src/dxvk/dxvk_device.h
+index 227e66c6..58f57783 100644
+--- a/src/dxvk/dxvk_device.h
++++ b/src/dxvk/dxvk_device.h
+@@ -63,6 +63,10 @@ namespace dxvk {
+   struct DxvkDeviceQueueSet {
+     DxvkDeviceQueue graphics;
+     DxvkDeviceQueue transfer;
++    // For SteamVR (VR mod): a second queue of the graphics family, else the graphics queue.
++    // SteamVR uses it from other threads, and not only in Submit (WaitGetPoses too): sharing
++    // dxvk's queue meant locking it all that time, the GPU then got no work.
++    DxvkDeviceQueue vr;
+   };
+   
+   /**
+-- 
+2.43.0
+

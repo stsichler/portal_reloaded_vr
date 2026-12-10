@@ -97,7 +97,7 @@ void VR::SubmitThread()
         g_D3DVR9->UnlockSubmit();
 
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
-        vr::VRCompositor()->WaitGetPoses(poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
+        WaitGetPoses(poses);
         {
             std::lock_guard<std::mutex> lock(m_SubmitMutex);
             memcpy(m_SubmitPoses, poses, sizeof(poses));
@@ -118,6 +118,19 @@ bool VR::TakeNewPoses(bool wait)
     memcpy(m_Poses, m_SubmitPoses, sizeof(m_Poses));
     m_TakenPosesSerial = m_SubmitPosesSerial;
     return true;
+}
+
+// SteamVR uses the Vulkan queue of the eye textures in WaitGetPoses too: while the game rendered
+// meanwhile (RenderAhead) on the same queue, NVIDIA reported a corrupted command stream and the
+// game and SteamVR hung. dxvk gives SteamVR a queue of its own (dxvk-patches/0013); locked here
+// only where it has to share dxvk's (graphics family with a single queue).
+void VR::WaitGetPoses(vr::TrackedDevicePose_t *poses)
+{
+    if (g_D3DVR9)
+        g_D3DVR9->LockQueue();
+    vr::VRCompositor()->WaitGetPoses(poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
+    if (g_D3DVR9)
+        g_D3DVR9->UnlockQueue();
 }
 
 void VR::FinishSubmits()

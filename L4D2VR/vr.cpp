@@ -111,7 +111,7 @@ VR::VR(Game *game)
         ? vr::TrackingUniverseSeated
         : vr::TrackingUniverseStanding);
 
-    vr::VRCompositor()->WaitGetPoses(m_Poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
+    WaitGetPoses(m_Poses);
     UpdateActions();
 
     m_IsInitialized = true;
@@ -290,7 +290,7 @@ void VR::Update()
     if (handedOff)
         TakeNewPoses(false);
     else
-        vr::VRCompositor()->WaitGetPoses(m_Poses, vr::k_unMaxTrackedDeviceCount, NULL, 0);
+        WaitGetPoses(m_Poses);
     UpdateActions();
     UpdateTracking();
 

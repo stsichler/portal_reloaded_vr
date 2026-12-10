@@ -312,6 +312,8 @@ public:
 	// The newest poses of the submit thread into m_Poses; wait: until those after the last frame
 	// handed off are there. True if they are new.
 	bool TakeNewPoses(bool wait);
+	// IVRCompositor::WaitGetPoses, safe for dxvk's queue (frame_submit.cpp).
+	void WaitGetPoses(vr::TrackedDevicePose_t *poses);
 	void RepositionOverlays();
 	void GetPoses();
 	void UpdateActions();
