@@ -348,6 +348,7 @@ public:
 	// The game's rumble in the controllers, once per frame (rumble.cpp).
 	void UpdateRumble(bool menuVisible);
 	bool GunCarrying();
+	bool m_GunCarrying = false; // GunCarrying in this frame's UpdateTracking: no aim dot, no laser
 	// The VR button for a hint of the game instructor, named by SteamVR, for a command of a lesson
 	// ("+use"); nullptr if the mod doesn't send that command. The text stays valid (hints.cpp).
 	const char *HintButtonName(const char *binding);

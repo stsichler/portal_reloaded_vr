@@ -7,6 +7,7 @@
 #include "convars.h"
 #include "vr_menu.h"
 #include "video.h"
+#include "log.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -1298,6 +1299,12 @@ void VR::UpdateTracking()
     UpdateShotStart((uint32_t*)localPlayer);
     m_AimPos = Trace((uint32_t*)localPlayer);
 
+    // No aim help while carrying an object: no portals can be placed then (as in Revolution).
+    const bool carrying = GunCarrying();
+    if (carrying != m_GunCarrying && VerboseLog())
+        std::cout << "[VR] gun carrying: " << carrying << "\n";
+    m_GunCarrying = carrying;
+
     if (m_AimMode == 2) {
         C_Portal_Player* portalPlayer = (C_Portal_Player*)localPlayer;
 
@@ -1305,7 +1312,7 @@ void VR::UpdateTracking()
         //auto activeWeaponAddr = (*(int(__thiscall**)(void*))(*(uintptr_t*)m_Game->m_Offsets->GetActivePortalWeapon.address))(portalPlayer);
 
         // No laser while the shot starts at the eyes: it would start at the muzzle.
-        if (activeWeaponAddr && m_DrawCrosshair && !m_ShotFromEyes) {
+        if (activeWeaponAddr && m_DrawCrosshair && !m_ShotFromEyes && !m_GunCarrying) {
             CWeaponPortalBase* activeWeapon = (CWeaponPortalBase*)activeWeaponAddr;
 
             if (portalPlayer->m_PointLaser) {
