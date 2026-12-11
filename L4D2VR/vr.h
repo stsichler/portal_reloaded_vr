@@ -346,7 +346,8 @@ public:
 	// first (empty in menus). False: present as the game asked.
 	bool WindowView(tagRECT &eyeRect, tagRECT &windowRect);
 	// The game's rumble in the controllers, once per frame (rumble.cpp).
-	void UpdateRumble();
+	void UpdateRumble(bool menuVisible);
+	bool GunCarrying();
 	// The VR button for a hint of the game instructor, named by SteamVR, for a command of a lesson
 	// ("+use"); nullptr if the mod doesn't send that command. The text stays valid (hints.cpp).
 	const char *HintButtonName(const char *binding);

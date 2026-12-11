@@ -320,7 +320,7 @@ void VR::Update()
     } else {
         ProcessInput();
     }
-    UpdateRumble();
+    UpdateRumble(menuVisible);
 }
 
 void VR::CreateVRTextures()

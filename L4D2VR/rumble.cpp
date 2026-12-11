@@ -6,6 +6,8 @@
 // gamepad: [15] answers true for exactly these two calls. Switching the whole game to controller
 // mode would change hints, menus and much more. Taken over from Portal: Revolution VR (0db0e62).
 #include "rumble.h"
+#include "game.h"
+#include "sdk.h"
 #include "log.h"
 #include "sigscanner.h"
 #include "vr.h"
@@ -55,6 +57,11 @@ namespace
     // Effects of the portal gun: only the gun hand. A shot starts 25 (0.6 on the left motor) and 27
     // (0.25 on both) at once, as in Portal: Revolution, where 27 alone comes from a shot that fizzles.
     constexpr int kRumbleEffect_PortalGunFired = 25, kRumbleEffect_PortalGunFizzled = 27;
+
+    // C_WeaponPortalgun (vtable by RTTI): m_bOpenProngs +0xea0, its RecvProp set up at rva 0x3d7284
+    // right after m_iLastFiredPortal (+0xe9c). Set with the pickup animation: the gun holds an
+    // object. The player's GetActiveWeapon is vtable [242] (+968, as for the laser).
+    constexpr int kPortalgun_OpenProngs = 0xea0, kPlayer_GetActiveWeapon = 242;
 
     using tControllerMode = bool(__thiscall *)(void *thisptr, int user);
     using tSetRumble = void(__thiscall *)(void *thisptr, float left, float right, int user);
@@ -167,19 +174,39 @@ void Rumble::Install()
     Hook("Rumble CInput ControllerMode", inputVTable[kInput_ControllerMode], reinterpret_cast<void *>(&hkControllerMode), reinterpret_cast<void **>(&oControllerMode));
 }
 
+// The local player's active weapon is a portal gun holding an object (m_bOpenProngs).
+bool VR::GunCarrying()
+{
+    static void **const portalgun = VTables::Find("client.dll", "C_WeaponPortalgun");
+    auto player = reinterpret_cast<void ***>(m_Game->GetClientEntity(m_Game->m_EngineClient->GetLocalPlayer()));
+    if (!player || !portalgun)
+        return false;
+    auto weapon = reinterpret_cast<uint8_t *(__thiscall *)(void *)>((*player)[kPlayer_GetActiveWeapon])(player);
+    return weapon && *reinterpret_cast<void ***>(weapon) == portalgun && weapon[kPortalgun_OpenProngs];
+}
+
 // Portal gun effects in the gun hand, scaled by ForceFeedbackPortalGun, the others (damage) in
-// both hands as they are. Pulses overlap: one per frame, a bit longer than a frame.
-void VR::UpdateRumble()
+// both hands as they are. Our own: a light hum in the gun hand while it holds an object, as in
+// Portal: Revolution VR (a60f209). Pulses overlap: one per frame, a bit longer than a frame.
+void VR::UpdateRumble(bool menuVisible)
 {
     constexpr float kPulseSeconds = 0.05f, kFrequency = 160.0f;
+    constexpr float kCarryAmplitude = 0.1f; // at ForceFeedbackPortalGun 1; about the motors' minimum at 50 %
     float game;
     bool gunOnly;
     if (!m_ForceFeedback || !m_Input || !Rumble::Get(game, gunOnly))
         return;
     game = (std::min)(game, 1.0f);
     const float gunScale = std::clamp(m_ForceFeedbackPortalGun, 0.0f, 1.0f);
-    const float gunHand = gunOnly ? game * gunScale : game;
+    float gunHand = gunOnly ? game * gunScale : game;
     const float otherHand = gunOnly ? 0.0f : game;
+    const bool carrying = !menuVisible && GunCarrying();
+    static bool lastCarrying = false;
+    if (carrying != lastCarrying && VerboseLog())
+        std::cout << "[Rumble] gun carrying: " << carrying << "\n";
+    lastCarrying = carrying;
+    if (carrying)
+        gunHand = (std::max)(gunHand, kCarryAmplitude * gunScale);
 
     // The haptic actions are bound to the physical hands, not swapped for LeftHanded.
     const float left = m_LeftHanded ? gunHand : otherHand;

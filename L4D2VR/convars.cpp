@@ -91,7 +91,7 @@ namespace
         {"VignetteAfterPortal", "vr_vignette_after_portal", "The same while the camera turns upright after a portal. 0: off, 1: black", &VR::m_VignetteAfterPortal},
         {"VignetteClearAngle", "vr_vignette_clear_angle", "Degrees from the center of the view that stay clear", &VR::m_VignetteClearAngle},
         {"ForceFeedback", "vr_force_feedback", "1: the controllers vibrate with the game's rumble", &VR::m_ForceFeedback},
-        {"ForceFeedbackPortalGun", "vr_force_feedback_portal_gun", "Vibration of the portal gun hand (shots). 0: off, 1: full", &VR::m_ForceFeedbackPortalGun},
+        {"ForceFeedbackPortalGun", "vr_force_feedback_portal_gun", "Vibration of the portal gun hand (shots, holding an object). 0: off, 1: full", &VR::m_ForceFeedbackPortalGun},
         {"HudDistance", "vr_hud_distance", "Centimeters from the eyes to the HUD and the subtitles; they always span 60 degrees", &VR::m_HudDistance, 100},
         {"RenderAhead", "vr_render_ahead", "1: renders the next frame without waiting for the newest head pose: more frames per second with portals, one frame more latency", &VR::m_RenderAhead},
     };
