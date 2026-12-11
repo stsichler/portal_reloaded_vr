@@ -39,6 +39,9 @@
     <ClInclude Include="rumble.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="video.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="hints.h">
       <Filter>Source Files</Filter>
     </ClInclude>
@@ -882,6 +885,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="vignette.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="video.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="hud.cpp">

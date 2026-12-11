@@ -499,6 +499,7 @@
     <ClInclude Include="portal_vis.h" />
     <ClInclude Include="roomscale.h" />
     <ClInclude Include="rumble.h" />
+    <ClInclude Include="video.h" />
     <ClInclude Include="hints.h" />
     <ClInclude Include="player_scale.h" />
     <ClInclude Include="vtables.h" />
@@ -669,6 +670,7 @@
     <ClCompile Include="hud.cpp" />
     <ClCompile Include="frame_submit.cpp" />
     <ClCompile Include="rumble.cpp" />
+    <ClCompile Include="video.cpp" />
     <ClCompile Include="hints.cpp" />
     <ClCompile Include="player_scale.cpp" />
     <ClCompile Include="vtables.cpp" />

@@ -11,6 +11,7 @@
 #include "portal_vis.h"
 #include "roomscale.h"
 #include "rumble.h"
+#include "video.h"
 #include "vr_menu.h"
 #include "vtables.h"
 #include <iostream>
@@ -93,6 +94,7 @@ Hooks::Hooks(Game *game)
 
 	initSourceHooks();
 	Rumble::Install();
+	Video::Install();
 	Hints::Install();
 	PortalVis::Install();
 	PlayerScale::Install();

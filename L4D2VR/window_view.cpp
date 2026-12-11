@@ -7,6 +7,7 @@
 #include "vr.h"
 #include "game.h"
 #include "sdk.h"
+#include "video.h"
 #include <algorithm>
 #include <cmath>
 
@@ -33,8 +34,8 @@ bool VR::WindowView(RECT &eyeRect, RECT &windowRect)
         return true;
     }
 
-    // Menus in the game: the corner as the game drew it.
-    if (!m_CreatedVRTextures || !m_D9RightEyeSurface || m_Game->m_VguiSurface->IsCursorVisible())
+    // Menus and full screen videos in the game: the corner as the game drew it.
+    if (!m_CreatedVRTextures || !m_D9RightEyeSurface || m_Game->m_VguiSurface->IsCursorVisible() || Video::Visible())
         return true;
 
     // The largest part with the window's aspect ratio around the view's direction (the middle of

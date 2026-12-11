@@ -1,0 +1,50 @@
+From d7eaf550d3c9f11372ec7add427945a93356f3b8 Mon Sep 17 00:00:00 2001
+From: Stefan Sichler <stsichler@web.de>
+Date: Fri, 11 Dec 2026 20:13:24 +0100
+Subject: [PATCH] D3D9: the startup video in the headset
+
+Before the mod's VR exists, Present hands each frame to Video::StartupFrame:
+an overlay shows the window's part of the back buffer (resolved with MSAA
+now also then), the eyes are black.
+---
+ src/d3d9/d3d9_device.cpp | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 5bcb6daa..c502e1ce 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -26,6 +26,7 @@
+ 
+ #include "L4D2VR/game.h"
+ #include "L4D2VR/vr.h"
++#include "L4D2VR/video.h"
+ #include "L4D2VR/sdk/sdk.h"
+ #include "d3d9_vr.h"
+ 
+@@ -3542,8 +3543,9 @@ namespace dxvk {
+       pSourceRect = &windowRect;
+     }
+ 
+-    // The menu overlay shows the back buffer (D3D9VR::GetBackBufferData), with MSAA its resolve image.
+-    if (g_Game && g_Game->m_VR) {
++    // The menu overlay shows the back buffer (D3D9VR::GetBackBufferData), with MSAA its resolve image;
++    // before the mod's VR exists the startup video's overlay (Video::StartupFrame).
++    {
+       Com<IDirect3DSurface9> backBuffer;
+       if (SUCCEEDED(GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)))
+         ResolveImage(static_cast<D3D9Surface*>(backBuffer.ptr())->GetCommonTexture());
+@@ -3566,7 +3568,9 @@ namespace dxvk {
+     {
+         g_Game->m_VR->Update();
+     }
+-	  
++    else
++        Video::StartupFrame(this);
++
+ 	return result;
+   }
+ 
+-- 
+2.43.0
+

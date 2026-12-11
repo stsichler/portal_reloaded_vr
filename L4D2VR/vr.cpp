@@ -6,6 +6,7 @@
 #include "trace.h"
 #include "convars.h"
 #include "vr_menu.h"
+#include "video.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -21,6 +22,7 @@
 VR::VR(Game *game) 
 {
     m_Game = game;
+    Video::EndStartup();
 
     char errorString[MAX_STR_LEN];
 
@@ -405,8 +407,17 @@ void VR::OnDeviceReset()
 
 bool VR::SubmitVRTextures()
 {
-    if (!m_RenderedNewFrame)
+    // During a full screen video the menu overlay shows it (video.cpp).
+    const bool video = Video::Visible();
+    static bool lastVideo = false;
+    if (video != lastVideo)
     {
+        std::cout << "[Video] full screen video " << (video ? "shown" : "gone") << "\n";
+        lastVideo = video;
+    }
+    if (!m_RenderedNewFrame || video)
+    {
+        m_RenderedNewFrame = false;
         // The menu at once, in this thread, after the submit thread is done.
         FinishSubmits();
         if (!m_BlankTexture)

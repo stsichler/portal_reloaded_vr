@@ -153,8 +153,6 @@ static bool AddLaunchOptions()
         append("-width", "1280");
     if (!hasAny({"-height", "-h"}))
         append("-height", "720");
-    if (!hasAny({"-novid"}))
-        append("-novid", nullptr);
 
     static const char *const convars[][2] = {
         {"+mat_motion_blur_percent_of_screen_max", "0"},
