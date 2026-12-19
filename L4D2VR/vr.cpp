@@ -1126,8 +1126,9 @@ Vector VR::GetAimStart(Vector eyePosition)
 Vector VR::GetMuzzle(Vector eyePosition)
 {
     // Attachment "muzzle" of v_portalgun.mdl in portal2_dlc3 (Gistix' VR model), idle and firing,
-    // model coordinates (x forward, y left, z up); its barrel runs along x there (within 0.1 deg).
-    // Measured with dev-notes/portal_reloaded_vr/tools/gun_axis.py.
+    // model coordinates (x forward, y left, z up). It's on the barrel's axis (within 0.1 units), but
+    // doesn't point along it (UpdateTracking). Measured with dev-notes/portal_reloaded_vr/tools
+    // (gun_axis.py, barrel_axis.py).
     const Vector muzzleInModel = { 25.19f, -0.14f, 2.24f };
 
     return GetRecommendedViewmodelAbsPos(eyePosition) + m_ViewmodelForward * muzzleInModel.x -
@@ -1293,31 +1294,32 @@ void VR::UpdateTracking()
     QAngle::VectorAngles(m_RightControllerForward, m_RightControllerUp, m_RightControllerAngAbs);
     m_RightControllerAngAbs.Normalize();
 
+    m_ViewmodelForward = m_RightControllerForward;
+    m_ViewmodelUp = m_RightControllerUp;
+    m_ViewmodelRight = m_RightControllerRight;
+    const auto turnGun = [this](const QAngle &angles) // x: up, y: left, z: roll
+    {
+        m_ViewmodelForward = VectorRotate(m_ViewmodelForward, m_ViewmodelUp, angles.y);
+        m_ViewmodelRight = VectorRotate(m_ViewmodelRight, m_ViewmodelUp, angles.y);
+        m_ViewmodelForward = VectorRotate(m_ViewmodelForward, m_ViewmodelRight, angles.x);
+        m_ViewmodelUp = VectorRotate(m_ViewmodelUp, m_ViewmodelRight, angles.x);
+        m_ViewmodelRight = VectorRotate(m_ViewmodelRight, m_ViewmodelForward, angles.z);
+        m_ViewmodelUp = VectorRotate(m_ViewmodelUp, m_ViewmodelForward, angles.z);
+    };
+
+    // The shot goes along the controller. The barrel as drawn points 1.37 degrees right and 1.09 down
+    // of the gun's bones and of its attachment "muzzle", along which the model lies (measured at the
+    // mesh: dev-notes/portal_reloaded_vr/tools/barrel_axis.py): turned back, around the hand's grip.
+    turnGun({ 1.09f, 1.37f, 0 });
+    const Vector grip = HandGrip(!m_LeftHanded);
+    const Vector gripInWorld = m_RightControllerForward * grip.x + m_RightControllerRight * grip.y + m_RightControllerUp * grip.z;
+    const Vector gripInGun(DotProduct(gripInWorld, m_ViewmodelForward), DotProduct(gripInWorld, m_ViewmodelRight), DotProduct(gripInWorld, m_ViewmodelUp));
     // The gun lies in the hand: its bone Base from the hand's grip (forward, right, up, units), tuned
     // in the headset for Portal: Revolution VR. The offset is subtracted from the controller's
     // position.
     const Vector gunInHand = { -4.45f, m_LeftHanded ? 0.05f : -0.05f, 0.89f };
-    PositionAngle viewmodelOffset = PositionAngle{ kGunBaseInModel - (HandGrip(!m_LeftHanded) + gunInHand), {0,0,0} };
-
-    // Apply both hardcoded and custom (from config) viewmodel offsets here:
-    m_ViewmodelPosOffset = viewmodelOffset.position + m_ViewmodelPosCustomOffset;
-    m_ViewmodelAngOffset = viewmodelOffset.angle + m_ViewmodelAngCustomOffset;
-
-    m_ViewmodelForward = m_RightControllerForward;
-    m_ViewmodelUp = m_RightControllerUp;
-    m_ViewmodelRight = m_RightControllerRight;
-
-    // Viewmodel yaw offset
-    m_ViewmodelForward = VectorRotate(m_ViewmodelForward, m_ViewmodelUp, m_ViewmodelAngOffset.y);
-    m_ViewmodelRight = VectorRotate(m_ViewmodelRight, m_ViewmodelUp, m_ViewmodelAngOffset.y);
-
-    // Viewmodel pitch offset
-    m_ViewmodelForward = VectorRotate(m_ViewmodelForward, m_ViewmodelRight, m_ViewmodelAngOffset.x);
-    m_ViewmodelUp = VectorRotate(m_ViewmodelUp, m_ViewmodelRight, m_ViewmodelAngOffset.x);
-
-    // Viewmodel roll offset
-    m_ViewmodelRight = VectorRotate(m_ViewmodelRight, m_ViewmodelForward, m_ViewmodelAngOffset.z);
-    m_ViewmodelUp = VectorRotate(m_ViewmodelUp, m_ViewmodelForward, m_ViewmodelAngOffset.z);
+    m_ViewmodelPosOffset = kGunBaseInModel - (gripInGun + gunInHand) + m_ViewmodelPosCustomOffset;
+    turnGun(m_ViewmodelAngCustomOffset);
 
     // The aim trace needs the controller pose of this frame (position relative to the HMD and
     // direction, both rotated by m_RotationOffset). Done before they were updated, the laser was
