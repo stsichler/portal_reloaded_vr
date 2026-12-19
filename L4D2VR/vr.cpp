@@ -1316,8 +1316,10 @@ void VR::UpdateTracking()
     const Vector gripInGun(DotProduct(gripInWorld, m_ViewmodelForward), DotProduct(gripInWorld, m_ViewmodelRight), DotProduct(gripInWorld, m_ViewmodelUp));
     // The gun lies in the hand: its bone Base from the hand's grip (forward, right, up, units), tuned
     // in the headset for Portal: Revolution VR. The offset is subtracted from the controller's
-    // position.
-    const Vector gunInHand = { -4.45f, m_LeftHanded ? 0.05f : -0.05f, 0.89f };
+    // position. The left hand is mirrored, the gun's model isn't: its middle, not Base, has to be
+    // in the mirrored place.
+    constexpr float kMiddleLeftOfBase = 0.72f; // the body's width, turned as above (barrel_axis.py)
+    const Vector gunInHand = { -4.45f, m_LeftHanded ? 0.05f + 2 * kMiddleLeftOfBase : -0.05f, 0.89f };
     m_ViewmodelPosOffset = kGunBaseInModel - (gripInGun + gunInHand) + m_ViewmodelPosCustomOffset;
     turnGun(m_ViewmodelAngCustomOffset);
 
