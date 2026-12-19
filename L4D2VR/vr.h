@@ -185,6 +185,14 @@ public:
 	vr::VRActionHandle_t m_ActionVibrationLeft = vr::k_ulInvalidActionHandle;
 	vr::VRActionHandle_t m_ActionVibrationRight = vr::k_ulInvalidActionHandle;
 
+	// /actions/base/in: the controller's own pose and its tip pose, SteamVR's laser. 0 = the right
+	// physical hand, 1 = the left one.
+	vr::VRActionHandle_t m_ActionPoseRaw[2] = {};
+	vr::VRActionHandle_t m_ActionPointer[2] = {};
+	vr::HmdMatrix34_t m_TipOffset[2] = {}; // the tip from the controller's pose, see LearnTipOffsets
+	bool m_HaveTipOffset[2] = { false, false };
+	bool m_AimFromTip[2] = { false, false }; // a hand's pose is the tip pose; 0 = the gun hand
+
 	bool m_PressedTurn = false;
 	float m_SmoothTurnRate = 0; // degrees per second the stick turns right now (vignette)
 	bool m_PushingThumbstick = false;
@@ -328,6 +336,9 @@ public:
 	void ProcessInput();
 	VMatrix VMatrixFromHmdMatrix(const vr::HmdMatrix34_t &hmdMat);
 	vr::HmdMatrix34_t GetControllerTipMatrix(vr::ETrackedControllerRole controllerRole);
+	// Where SteamVR's laser starts and points for a controller pose. False while that isn't known.
+	void LearnTipOffsets();
+	bool GetTipPose(vr::ETrackedControllerRole controllerRole, const vr::TrackedDevicePose_t &controllerPose, vr::HmdMatrix34_t &tip) const;
 	bool CheckOverlayIntersectionForController(vr::VROverlayHandle_t overlayHandle, vr::ETrackedControllerRole controllerRole);
 	QAngle GetRightControllerAbsAngle();
 	QAngle& GetRightControllerAbsAngleConst();

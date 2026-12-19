@@ -23,6 +23,14 @@
          "type" : "pose"
       },
       {
+         "name" : "/actions/base/in/PointerLeft",
+         "type" : "pose"
+      },
+      {
+         "name" : "/actions/base/in/PointerRight",
+         "type" : "pose"
+      },
+      {
          "name" : "/actions/base/out/vibration_left",
          "type" : "vibration"
       },

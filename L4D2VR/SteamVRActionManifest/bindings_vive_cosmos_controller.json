@@ -22,6 +22,14 @@
             {
                "output" : "/actions/base/in/pose_righthand",
                "path" : "/user/hand/right/pose/raw"
+            },
+            {
+               "output" : "/actions/base/in/PointerLeft",
+               "path" : "/user/hand/left/pose/tip"
+            },
+            {
+               "output" : "/actions/base/in/PointerRight",
+               "path" : "/user/hand/right/pose/tip"
             }
          ],
          "skeleton" : [

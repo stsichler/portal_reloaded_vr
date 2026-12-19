@@ -165,6 +165,10 @@ int VR::SetActionManifest(const char *fileName)
 
     m_Input->GetActionHandle("/actions/base/out/vibration_left", &m_ActionVibrationLeft);
     m_Input->GetActionHandle("/actions/base/out/vibration_right", &m_ActionVibrationRight);
+    m_Input->GetActionHandle("/actions/base/in/pose_righthand", &m_ActionPoseRaw[0]);
+    m_Input->GetActionHandle("/actions/base/in/pose_lefthand", &m_ActionPoseRaw[1]);
+    m_Input->GetActionHandle("/actions/base/in/PointerRight", &m_ActionPointer[0]);
+    m_Input->GetActionHandle("/actions/base/in/PointerLeft", &m_ActionPointer[1]);
 
     m_ActiveActionSets[1] = {};
     m_Input->GetActionSetHandle("/actions/base", &m_ActiveActionSets[1].ulActionSet);
@@ -602,6 +606,21 @@ void VR::GetPoses()
     vr::TrackedDevicePose_t leftControllerPose = poseOf(leftControllerIndex);
     vr::TrackedDevicePose_t rightControllerPose = poseOf(rightControllerIndex);
 
+    // The hands aim along SteamVR's laser (tip pose), the same as in menus, once it's known; before,
+    // the controller's own pose turned down by 30 degrees (UpdateTracking). As in Portal:
+    // Revolution VR (4ce2e9b). Without tracking both the pose and what it is stay.
+    const auto useTip = [this](vr::TrackedDevicePose_t &pose, vr::ETrackedControllerRole role, int hand)
+    {
+        if (!pose.bPoseIsValid)
+            return;
+        const bool known = GetTipPose(role, pose, pose.mDeviceToAbsoluteTracking);
+        if (known != m_AimFromTip[hand])
+            std::cout << "[VR] " << (hand == 0 ? "gun hand" : "other hand") << " aims along " << (known ? "SteamVR's laser\n" : "the controller - 30 deg\n");
+        m_AimFromTip[hand] = known;
+    };
+    useTip(rightControllerPose, m_LeftHanded ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand, 0);
+    useTip(leftControllerPose, m_LeftHanded ? vr::TrackedControllerRole_RightHand : vr::TrackedControllerRole_LeftHand, 1);
+
     GetPoseData(hmdPose, m_HmdPose);
     GetPoseData(leftControllerPose, m_LeftControllerPose);
     GetPoseData(rightControllerPose, m_RightControllerPose);
@@ -611,6 +630,55 @@ void VR::UpdateActions()
 {
     UpdateActiveActionSet();
     m_Input->UpdateActionState(m_ActiveActionSets, sizeof(vr::VRActiveActionSet_t), (uint32_t)std::size(m_ActiveActionSets));
+    LearnTipOffsets();
+}
+
+// SteamVR gives the tip pose as an action, which is off while its laser is on the menu. So it's
+// kept as an offset to the controller's pose. Both from actions, for the same moment: m_Poses can
+// be of another frame (frame_submit.cpp).
+void VR::LearnTipOffsets()
+{
+    for (int hand = 0; hand < 2; ++hand)
+    {
+        const auto getPose = [this](vr::VRActionHandle_t action, vr::HmdMatrix34_t &pose)
+        {
+            vr::InputPoseActionData_t data = {};
+            if (m_Input->GetPoseActionDataForNextFrame(action, vr::VRCompositor()->GetTrackingSpace(), &data, sizeof(data), vr::k_ulInvalidInputValueHandle) != vr::VRInputError_None
+                || !data.bActive || !data.pose.bPoseIsValid)
+                return false;
+            pose = data.pose.mDeviceToAbsoluteTracking;
+            return true;
+        };
+        vr::HmdMatrix34_t raw, tip;
+        if (!getPose(m_ActionPoseRaw[hand], raw) || !getPose(m_ActionPointer[hand], tip))
+            continue;
+        // inverse(raw) * tip
+        vr::HmdMatrix34_t offset = {};
+        for (int i = 0; i < 3; ++i)
+            for (int k = 0; k < 3; ++k)
+            {
+                for (int j = 0; j < 3; ++j)
+                    offset.m[i][j] += raw.m[k][i] * tip.m[k][j];
+                offset.m[i][3] += raw.m[k][i] * (tip.m[k][3] - raw.m[k][3]);
+            }
+        m_TipOffset[hand] = offset;
+        if (!m_HaveTipOffset[hand])
+            std::cout << "[VR] " << (hand == 0 ? "right" : "left") << " laser: " << asinf(std::clamp(-offset.m[1][2], -1.0f, 1.0f)) * 180 / 3.14159265f
+                      << " deg up from the controller, starts at " << 100 * offset.m[0][3] << "," << 100 * offset.m[1][3] << "," << 100 * offset.m[2][3] << " cm\n";
+        m_HaveTipOffset[hand] = true;
+    }
+}
+
+bool VR::GetTipPose(vr::ETrackedControllerRole controllerRole, const vr::TrackedDevicePose_t &controllerPose, vr::HmdMatrix34_t &tip) const
+{
+    const int hand = controllerRole == vr::TrackedControllerRole_LeftHand ? 1 : 0;
+    if (!m_HaveTipOffset[hand] || !controllerPose.bPoseIsValid)
+        return false;
+    const vr::HmdMatrix34_t pose = controllerPose.mDeviceToAbsoluteTracking, &offset = m_TipOffset[hand];
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 4; ++j)
+            tip.m[i][j] = pose.m[i][0] * offset.m[0][j] + pose.m[i][1] * offset.m[1][j] + pose.m[i][2] * offset.m[2][j] + (j == 3 ? pose.m[i][3] : 0);
+    return true;
 }
 
 void VR::GetViewParameters() 
@@ -1048,6 +1116,14 @@ bool VR::CheckOverlayIntersectionForController(vr::VROverlayHandle_t overlayHand
     params.vSource    = { controllerVMatrix.m[3][0],  controllerVMatrix.m[3][1],  controllerVMatrix.m[3][2]};
     params.vDirection = {-controllerVMatrix.m[2][0], -controllerVMatrix.m[2][1], -controllerVMatrix.m[2][2]};
 
+    // The laser SteamVR shows; some render models have no tip (GetControllerTipMatrix).
+    vr::HmdMatrix34_t tip;
+    if (GetTipPose(controllerRole, controllerPose, tip))
+    {
+        params.vSource    = { tip.m[0][3], tip.m[1][3], tip.m[2][3] };
+        params.vDirection = { -tip.m[0][2], -tip.m[1][2], -tip.m[2][2] };
+    }
+
     return m_Overlay->ComputeOverlayIntersection(overlayHandle, &params, &results);
 }
 
@@ -1097,8 +1173,9 @@ Vector VR::GetLeftControllerAbsPos(Vector eyePosition)
 Vector VR::HandGrip(bool rightHand) const
 {
     // Meters; tuned in the headset for Portal: Revolution VR (Quest 2 controllers), the left hand
-    // is the mirror image of the right one.
-    const Vector grip = { -0.1475f, 0.0171f, -0.0568f };
+    // is the mirror image of the right one. The same place from the tip pose and, while that isn't
+    // known, from the controller's own pose turned down by 30 degrees.
+    const Vector grip = m_AimFromTip[rightHand == m_LeftHanded ? 1 : 0] ? Vector(-0.1346f, 0.0338f, -0.0403f) : Vector(-0.1475f, 0.0171f, -0.0568f);
     return Vector(grip.x, rightHand ? grip.y : -grip.y, grip.z) * m_VRScale;
 }
 
@@ -1280,14 +1357,15 @@ void VR::UpdateTracking()
     QAngle::AngleVectors(leftControllerAngLocal, &m_LeftControllerForward, &m_LeftControllerRight, &m_LeftControllerUp);
     QAngle::AngleVectors(rightControllerAngLocal, &m_RightControllerForward, &m_RightControllerRight, &m_RightControllerUp);
 
-    const float offset = -30;
+    // The controller's own pose points above where the hand aims: turned downward. Not needed with
+    // the tip pose (GetPoses).
+    const float leftOffset = m_AimFromTip[1] ? 0.0f : -30.0f, rightOffset = m_AimFromTip[0] ? 0.0f : -30.0f;
 
-    // Adjust controller angle downward
-    m_LeftControllerForward = VectorRotate(m_LeftControllerForward, m_LeftControllerRight, offset);
-    m_LeftControllerUp = VectorRotate(m_LeftControllerUp, m_LeftControllerRight, offset);
+    m_LeftControllerForward = VectorRotate(m_LeftControllerForward, m_LeftControllerRight, leftOffset);
+    m_LeftControllerUp = VectorRotate(m_LeftControllerUp, m_LeftControllerRight, leftOffset);
 
-    m_RightControllerForward = VectorRotate(m_RightControllerForward, m_RightControllerRight, offset);
-    m_RightControllerUp = VectorRotate(m_RightControllerUp, m_RightControllerRight, offset);
+    m_RightControllerForward = VectorRotate(m_RightControllerForward, m_RightControllerRight, rightOffset);
+    m_RightControllerUp = VectorRotate(m_RightControllerUp, m_RightControllerRight, rightOffset);
 
     // controller angles
     QAngle::VectorAngles(m_LeftControllerForward, m_LeftControllerUp, m_LeftControllerAngAbs);
