@@ -1,11 +1,13 @@
 #include "hooks.h"
 #include "game.h"
+#include "gun_hold.h"
 #include "hints.h"
 #include "texture.h"
 #include "sdk.h"
 #include "sdk_server.h"
 #include "vr.h"
 #include "offsets.h"
+#include "player_arms.h"
 #include "player_scale.h"
 #include "portal_view.h"
 #include "portal_vis.h"
@@ -98,6 +100,8 @@ Hooks::Hooks(Game *game)
 	Hints::Install();
 	PortalVis::Install();
 	PlayerScale::Install();
+	PlayerArms::Install();
+	GunHold::Install();
 	InstallShutdownHook();
 	InstallPanelPaintHook("CHUDQuickInfo", reinterpret_cast<void *>(&hkQuickInfoPaint), oQuickInfoPaint);
 	InstallPanelPaintHook("CHudPortalCrosshair", reinterpret_cast<void *>(&hkPortalCrosshairPaint), oPortalCrosshairPaint);
@@ -421,8 +425,10 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		m_HudPass = false;
 		PortalVis::SetEye(-1, nullptr);
 	};
+	PlayerArms::BeginEyes();
 	renderEye(leftEyeView, m_VR->m_LeftEyeTexture, m_VR->GetViewOriginLeft(position), "left", eyeWhatToDraw);
 	renderEye(rightEyeView, m_VR->m_RightEyeTexture, m_VR->GetViewOriginRight(position), "right", whatToDraw);
+	PlayerArms::EndEyes();
 	PortalView::EndFrame();
 
 	m_PushedHud = false;

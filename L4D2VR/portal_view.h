@@ -34,6 +34,9 @@ namespace PortalView
         bool m_MovedGun = false;
     };
 
+    // The matrix of the portal the eye being rendered is through, nullptr if none.
+    const float (*EyeMatrix())[4];
+
     // After both eyes: the gun is placed anew in the next frame.
     void EndFrame();
 

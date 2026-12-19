@@ -182,6 +182,11 @@ PortalView::Eye::~Eye()
     }
 }
 
+const float (*PortalView::EyeMatrix())[4]
+{
+    return g_EyeMatrix;
+}
+
 void PortalView::EndFrame()
 {
     g_GunCount = 0;

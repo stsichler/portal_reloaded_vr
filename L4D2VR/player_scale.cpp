@@ -61,6 +61,24 @@ namespace
         return std::clamp(vr->m_BodyHeight / 100 * vr->m_VRScale / kPlayer_Height, 0.5f, 2.0f);
     }
 
+    const float *Feet(void *player)
+    {
+        void *renderable = static_cast<uint8_t *>(player) + kEntity_Renderable;
+        return (*reinterpret_cast<tGetRenderOrigin *const *>(renderable))[kRenderable_GetRenderOrigin](renderable);
+    }
+
+    void ScaleAround(const float *feet, float (*transform)[4], float scale)
+    {
+        for (int row = 0; row < 3; ++row)
+        {
+            float *m = transform[row];
+            m[0] *= scale;
+            m[1] *= scale;
+            m[2] *= scale;
+            m[3] = feet[row] + (m[3] - feet[row]) * scale;
+        }
+    }
+
     bool TraceEnabled()
     {
         static const bool enabled = [] {
@@ -125,23 +143,23 @@ namespace
             loggedScale = scale;
             std::cout << "[Body] the player scaled by " << scale << " (BodyHeight " << Hooks::m_VR->m_BodyHeight << ")\n";
         }
-        void *renderable = static_cast<uint8_t *>(thisptr) + kEntity_Renderable;
-        const float *feet = (*reinterpret_cast<tGetRenderOrigin *const *>(renderable))[kRenderable_GetRenderOrigin](renderable);
+        const float *feet = Feet(thisptr);
         const float gameZ = transform[2][3] - feet[2];
         if (std::fabs(scale - 1) >= 1e-4f)
-        {
-            for (int row = 0; row < 3; ++row)
-            {
-                float *m = transform[row];
-                m[0] *= scale;
-                m[1] *= scale;
-                m[2] *= scale;
-                m[3] = feet[row] + (m[3] - feet[row]) * scale;
-            }
-        }
+            ScaleAround(feet, transform, scale);
         if (TraceEnabled())
             Trace(thisptr, feet, gameZ, transform[2][3] - feet[2], scale);
     }
+}
+
+void PlayerScale::Undo(void *player, matrix3x4_t *bones, size_t count)
+{
+    const float scale = Scale();
+    if (!oApplyBoneMatrixTransform || std::fabs(scale - 1) < 1e-4f)
+        return;
+    const float *feet = Feet(player);
+    for (size_t i = 0; i < count; ++i)
+        ScaleAround(feet, bones[i].m_matrix, 1 / scale);
 }
 
 void PlayerScale::Install()

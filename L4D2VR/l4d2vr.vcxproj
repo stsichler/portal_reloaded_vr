@@ -501,6 +501,9 @@
     <ClInclude Include="rumble.h" />
     <ClInclude Include="video.h" />
     <ClInclude Include="hints.h" />
+    <ClInclude Include="arms.h" />
+    <ClInclude Include="gun_hold.h" />
+    <ClInclude Include="player_arms.h" />
     <ClInclude Include="player_scale.h" />
     <ClInclude Include="vtables.h" />
     <ClInclude Include="convars.h" />
@@ -672,6 +675,9 @@
     <ClCompile Include="rumble.cpp" />
     <ClCompile Include="video.cpp" />
     <ClCompile Include="hints.cpp" />
+    <ClCompile Include="arms.cpp" />
+    <ClCompile Include="gun_hold.cpp" />
+    <ClCompile Include="player_arms.cpp" />
     <ClCompile Include="player_scale.cpp" />
     <ClCompile Include="vtables.cpp" />
     <ClCompile Include="window_view.cpp" />

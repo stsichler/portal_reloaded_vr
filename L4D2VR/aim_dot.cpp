@@ -17,7 +17,7 @@ namespace
     constexpr float kDot_WidthPerMeter = 0.006f; // about 0.35 degrees
     constexpr float kDot_MaxDistance = 100.0f; // meters; no difference for the eyes beyond that
 
-    // The gun as a cylinder from the muzzle to the grip (the controller), radius in game units.
+    // The gun as a cylinder from the muzzle to the model's origin in the hand, radius in game units.
     constexpr float kGun_Radius = 4.5f;
     constexpr int kGun_Samples = 8;
 
@@ -84,7 +84,7 @@ void VR::UpdateAimDot(const Vector &viewOrigin)
         {
             line = line * (1.0f / length);
             const Vector muzzle = GetMuzzle(m_SetupOrigin);
-            const Vector grip = GetRightControllerAbsPos(m_SetupOrigin);
+            const Vector grip = GetRecommendedViewmodelAbsPos(m_SetupOrigin);
             for (int i = 0; i <= kGun_Samples && show; ++i)
             {
                 const Vector along = muzzle + (grip - muzzle) * (static_cast<float>(i) / kGun_Samples);

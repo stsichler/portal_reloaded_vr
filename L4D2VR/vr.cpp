@@ -1084,6 +1084,24 @@ Vector VR::GetRightControllerAbsPos(Vector eyePosition)
     return position;
 }
 
+Vector VR::GetLeftControllerAbsPos(Vector eyePosition)
+{
+    Vector position = eyePosition + m_LeftControllerPosRel;
+
+    if (m_6DOF)
+        position += m_HmdPosRelative;
+
+    return position;
+}
+
+Vector VR::HandGrip(bool rightHand) const
+{
+    // Meters; tuned in the headset for Portal: Revolution VR (Quest 2 controllers), the left hand
+    // is the mirror image of the right one.
+    const Vector grip = { -0.1475f, 0.0171f, -0.0568f };
+    return Vector(grip.x, rightHand ? grip.y : -grip.y, grip.z) * m_VRScale;
+}
+
 Vector VR::GetRecommendedViewmodelAbsPos(Vector eyePosition)
 {
     Vector viewmodelPos = GetRightControllerAbsPos(eyePosition);
@@ -1242,6 +1260,10 @@ void VR::UpdateTracking()
 
     m_RightControllerPosRel = hmdToController * m_VRScale;
 
+    Vector hmdToLeftController = leftControllerPosLocal - hmdPosLocal;
+    VectorPivotXY(hmdToLeftController, { 0, 0, 0 }, m_RotationOffset.y);
+    m_LeftControllerPosRel = hmdToLeftController * m_VRScale;
+
     //rightControllerAngLocal += m_RotationOffset;
     rightControllerAngLocal.x += m_RotationOffset.x;
     rightControllerAngLocal.y += m_RotationOffset.y;
@@ -1271,7 +1293,11 @@ void VR::UpdateTracking()
     QAngle::VectorAngles(m_RightControllerForward, m_RightControllerUp, m_RightControllerAngAbs);
     m_RightControllerAngAbs.Normalize();
 
-    PositionAngle viewmodelOffset = PositionAngle{ {4.5, -1, 1.5}, {0,0,0} };
+    // The gun lies in the hand: its bone Base from the hand's grip (forward, right, up, units), tuned
+    // in the headset for Portal: Revolution VR. The offset is subtracted from the controller's
+    // position.
+    const Vector gunInHand = { -4.45f, m_LeftHanded ? 0.05f : -0.05f, 0.89f };
+    PositionAngle viewmodelOffset = PositionAngle{ kGunBaseInModel - (HandGrip(!m_LeftHanded) + gunInHand), {0,0,0} };
 
     // Apply both hardcoded and custom (from config) viewmodel offsets here:
     m_ViewmodelPosOffset = viewmodelOffset.position + m_ViewmodelPosCustomOffset;
@@ -1693,6 +1719,7 @@ void VR::ParseConfigFile()
     parseOrDefault("SeatedMode", m_SeatedMode, false);
     parseOrDefault("Roomscale", m_Roomscale, true);
     parseOrDefault("BodyHeight", m_BodyHeight, 170.0f);
+    parseOrDefault("Arms", m_Arms, true);
     parseOrDefault("HudDistance", m_HudDistance, 0.8f);
     parseOrDefault("RenderAhead", m_RenderAhead, true);
     parseOrDefault("AimMode", m_AimMode, 1);

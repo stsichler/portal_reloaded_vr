@@ -124,7 +124,8 @@ public:
 
 	Vector m_LeftControllerPosAbs;											
 	QAngle m_LeftControllerAngAbs;
-	Vector m_RightControllerPosRel;											
+	Vector m_LeftControllerPosRel = { 0,0,0 };
+	Vector m_RightControllerPosRel;
 	QAngle m_RightControllerAngAbs;
 
 	Vector m_ViewmodelPosOffset;
@@ -265,6 +266,7 @@ public:
 	bool m_Roomscale = true; // the player follows the head walking in the room (roomscale.cpp)
 	float m_BodyHeight = 170.0f; // cm: the player's body is as tall (player_scale.cpp); seated, the eyes are kEyeBelowCrown lower
 	static constexpr float kEyeBelowCrown = 11.0f; // cm, about the same for all adults
+	bool m_Arms = true; // the player's own arms (player_arms.cpp)
 	float m_HudDistance = 0.8f; // meters from the eyes to the HUD overlay; it always spans 60 degrees
 	float m_HudPlacedDistance = 0; // the distance the HUD overlay is placed at
 	bool m_HudAlwaysVisible = false;
@@ -331,6 +333,12 @@ public:
 	QAngle GetRightControllerAbsAngle();
 	QAngle& GetRightControllerAbsAngleConst();
 	Vector GetRightControllerAbsPos(Vector eyePosition = {0, 0, 0});
+	Vector GetLeftControllerAbsPos(Vector eyePosition);
+	// Where a hand grips, from its controller's position along its axes (forward, right, up), in
+	// units. The arms' hands are there (player_arms.cpp), the gun lies in the gun hand.
+	Vector HandGrip(bool rightHand) const;
+	// The gun's bone Base (its body) in v_portalgun.mdl of portal2_dlc3, "idle": forward, right, up.
+	static inline const Vector kGunBaseInModel = { -0.27f, 0.15f, 0.0f };
 	Vector GetRecommendedViewmodelAbsPos(Vector eyePosition);
 	Vector GetAimStart(Vector eyePosition = {0, 0, 0});
 	// Where the shot starts: GetAimStart, or the game's eyes if a wall is between them.

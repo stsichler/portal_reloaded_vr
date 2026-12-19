@@ -187,6 +187,8 @@ namespace
               [](const VR &vr) { return (double)vr.m_SeatedMode; } },
             { "DrpBodyHeight", "Your body height (cm)", "vr_body_height", Steps(140, 210, 5),
               [](const VR &vr) { return (double)vr.m_BodyHeight; } },
+            { "DrpArms", "Arms and hands", "vr_arms", OnOff(),
+              [](const VR &vr) { return (double)vr.m_Arms; } },
             { "DrpPortalPitchRoll", "View tilts with the exit portal", "vr_portal_pitch_roll", OnOff(),
               [](const VR &vr) { return (double)vr.m_ApplyPitchAndRollPortalRotationOffset; } },
             { "DrpUprightTime", "View upright again after (ms)", "vr_camera_upright_ms", Steps(0, 1000, 50),

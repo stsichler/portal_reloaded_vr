@@ -82,6 +82,7 @@ namespace
         {"6DOF", "vr_6dof", "0: only the head's rotation counts, not its position", &VR::m_6DOF},
         {"SeatedMode", "vr_seated_mode", "0: your real eye height. 1: the eye height of vr_body_height", &VR::m_SeatedMode},
         {"BodyHeight", "vr_body_height", "Your body height, centimeters: the player's body is as tall; seated, the eyes are where they would be standing", &VR::m_BodyHeight},
+        {"Arms", "vr_arms", "1: you see your own arms and hands", &VR::m_Arms},
         {"Roomscale", "vr_roomscale", "1: the player follows your head when you walk in your room", &VR::m_Roomscale},
         {"AimMode", "vr_aim_mode", "0: none, 1: aim dot, 2: laser", &VR::m_AimMode},
         {"ApplyPitchAndRollPortalRotationOffset", "vr_portal_pitch_roll", "1: the camera pitch and roll follow the exit portal", &VR::m_ApplyPitchAndRollPortalRotationOffset},
