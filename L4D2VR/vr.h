@@ -355,6 +355,9 @@ public:
 	bool WindowView(tagRECT &eyeRect, tagRECT &windowRect);
 	// The game's rumble in the controllers, once per frame (rumble.cpp).
 	void UpdateRumble(bool menuVisible);
+	// A short pulse in the hand that pressed a button; the physical hand, not swapped for LeftHanded.
+	void PulseButtonPress(bool rightHand);
+	bool HasPortalGun();
 	bool GunCarrying();
 	bool m_GunCarrying = false; // GunCarrying in this frame's UpdateTracking: no aim dot, no laser
 	// The VR button for a hint of the game instructor, named by SteamVR, for a command of a lesson

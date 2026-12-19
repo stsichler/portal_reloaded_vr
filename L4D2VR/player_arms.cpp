@@ -136,12 +136,8 @@ namespace
         QAngle::AngleVectors(aim, &forward, &right, &up);
         input.aim = { Vector(0, 0, 0), forward, -right, up };
 
-        // The "right" controller is the gun hand's, also when left-handed.
         input.gunInRightHand = !vr->m_LeftHanded;
-        input.gunHand = HandFrame(vr->GetRightControllerAbsPos(eyes), vr->m_RightControllerForward, vr->m_RightControllerRight,
-                                  vr->m_RightControllerUp, vr->HandGrip(!vr->m_LeftHanded));
-        input.otherHand = HandFrame(vr->GetLeftControllerAbsPos(eyes), vr->m_LeftControllerForward, vr->m_LeftControllerRight,
-                                    vr->m_LeftControllerUp, vr->HandGrip(vr->m_LeftHanded));
+        PlayerArms::HandFrames(input.gunHand, input.otherHand);
         return input;
     }
 
@@ -307,4 +303,21 @@ void PlayerArms::BeginEyes()
 void PlayerArms::EndEyes()
 {
     g_Eyes = false;
+}
+
+void PlayerArms::HandFrames(Arms::Frame &gunHand, Arms::Frame &otherHand)
+{
+    // The "right" controller is the gun hand's, also when left-handed.
+    VR *vr = Hooks::m_VR;
+    const Vector eyes = vr->m_SetupOrigin;
+    gunHand = HandFrame(vr->GetRightControllerAbsPos(eyes), vr->m_RightControllerForward, vr->m_RightControllerRight,
+                        vr->m_RightControllerUp, vr->HandGrip(!vr->m_LeftHanded));
+    otherHand = HandFrame(vr->GetLeftControllerAbsPos(eyes), vr->m_LeftControllerForward, vr->m_LeftControllerRight,
+                          vr->m_LeftControllerUp, vr->HandGrip(vr->m_LeftHanded));
+}
+
+void PlayerArms::HandPoints(int side, std::vector<Vector> &points)
+{
+    if (g_BonesTried && !g_ArmBones.empty())
+        Arms::HandPoints(g_ArmBones.data(), g_ArmBones.size(), side, points);
 }

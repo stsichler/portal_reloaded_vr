@@ -1,4 +1,5 @@
 #include "hooks.h"
+#include "buttons.h"
 #include "game.h"
 #include "gun_hold.h"
 #include "hints.h"
@@ -102,6 +103,7 @@ Hooks::Hooks(Game *game)
 	PlayerScale::Install();
 	PlayerArms::Install();
 	GunHold::Install();
+	Buttons::Install();
 	InstallShutdownHook();
 	InstallPanelPaintHook("CHUDQuickInfo", reinterpret_cast<void *>(&hkQuickInfoPaint), oQuickInfoPaint);
 	InstallPanelPaintHook("CHudPortalCrosshair", reinterpret_cast<void *>(&hkPortalCrosshairPaint), oPortalCrosshairPaint);
@@ -429,6 +431,7 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	renderEye(leftEyeView, m_VR->m_LeftEyeTexture, m_VR->GetViewOriginLeft(position), "left", eyeWhatToDraw);
 	renderEye(rightEyeView, m_VR->m_RightEyeTexture, m_VR->GetViewOriginRight(position), "right", whatToDraw);
 	PlayerArms::EndEyes();
+	Buttons::Update();
 	PortalView::EndFrame();
 
 	m_PushedHud = false;
@@ -500,6 +503,15 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 		// Keyboard movement is relative to the view angles (the head). The walk stick walks along
 		// WalkYaw (its controller, or the head with HeadOrientedWalking), as in Portal: Revolution VR.
 		float forward = cmd->forwardmove, side = cmd->sidemove;
+		// A button touched with a hand or the gun: use, aimed at it for this command.
+		const float headYaw = cmd->viewangles.y;
+		if (Buttons::TakePress(cmd->viewangles))
+		{
+			cmd->buttons |= IN_USE;
+			const float d = DEG2RAD(headYaw - cmd->viewangles.y);
+			forward = cmd->forwardmove * cosf(d) + cmd->sidemove * sinf(d);
+			side = -cmd->forwardmove * sinf(d) + cmd->sidemove * cosf(d);
+		}
 		vr::InputAnalogActionData_t analogActionData;
 		if (m_VR->GetAnalogActionData(m_VR->m_ActionWalk, analogActionData)) {
 			const float stickForward = analogActionData.y * MAX_LINEAR_SPEED, stickSide = analogActionData.x * MAX_LINEAR_SPEED;

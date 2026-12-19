@@ -48,6 +48,9 @@
     <ClInclude Include="arms.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="buttons.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="gun_hold.h">
       <Filter>Source Files</Filter>
     </ClInclude>
@@ -912,6 +915,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="arms.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="buttons.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="gun_hold.cpp">

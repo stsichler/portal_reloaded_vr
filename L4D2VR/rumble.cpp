@@ -174,15 +174,45 @@ void Rumble::Install()
     Hook("Rumble CInput ControllerMode", inputVTable[kInput_ControllerMode], reinterpret_cast<void *>(&hkControllerMode), reinterpret_cast<void **>(&oControllerMode));
 }
 
-// The local player's active weapon is a portal gun holding an object (m_bOpenProngs).
+namespace
+{
+    // The local player's active weapon if it's a portal gun, else nullptr.
+    const uint8_t *PortalGun(Game *game)
+    {
+        static void **const portalgun = VTables::Find("client.dll", "C_WeaponPortalgun");
+        auto player = reinterpret_cast<void ***>(game->GetClientEntity(game->m_EngineClient->GetLocalPlayer()));
+        if (!player || !portalgun)
+            return nullptr;
+        auto weapon = reinterpret_cast<uint8_t *(__thiscall *)(void *)>((*player)[kPlayer_GetActiveWeapon])(player);
+        return weapon && *reinterpret_cast<void ***>(weapon) == portalgun ? weapon : nullptr;
+    }
+}
+
+bool VR::HasPortalGun()
+{
+    return PortalGun(m_Game) != nullptr;
+}
+
+// The portal gun holds an object (m_bOpenProngs).
 bool VR::GunCarrying()
 {
-    static void **const portalgun = VTables::Find("client.dll", "C_WeaponPortalgun");
-    auto player = reinterpret_cast<void ***>(m_Game->GetClientEntity(m_Game->m_EngineClient->GetLocalPlayer()));
-    if (!player || !portalgun)
-        return false;
-    auto weapon = reinterpret_cast<uint8_t *(__thiscall *)(void *)>((*player)[kPlayer_GetActiveWeapon])(player);
-    return weapon && *reinterpret_cast<void ***>(weapon) == portalgun && weapon[kPortalgun_OpenProngs];
+    const uint8_t *gun = PortalGun(m_Game);
+    return gun && gun[kPortalgun_OpenProngs];
+}
+
+void VR::PulseButtonPress(bool rightHand)
+{
+    constexpr float kPulseSeconds = 0.04f, kFrequency = 160.0f, kAmplitude = 0.4f; // 0.06 and 0.6 felt too strong
+    if (!m_ForceFeedback || !m_Input)
+        return;
+    const vr::EVRInputError error = m_Input->TriggerHapticVibrationAction(rightHand ? m_ActionVibrationRight : m_ActionVibrationLeft, 0,
+                                                                         kPulseSeconds, kFrequency, kAmplitude, vr::k_ulInvalidInputValueHandle);
+    static vr::EVRInputError lastError = vr::VRInputError_None;
+    if (error != lastError)
+    {
+        lastError = error;
+        std::cout << "[Rumble] button press pulse: error " << error << "\n";
+    }
 }
 
 // Portal gun effects in the gun hand, scaled by ForceFeedbackPortalGun, the others (damage) in

@@ -502,6 +502,7 @@
     <ClInclude Include="video.h" />
     <ClInclude Include="hints.h" />
     <ClInclude Include="arms.h" />
+    <ClInclude Include="buttons.h" />
     <ClInclude Include="gun_hold.h" />
     <ClInclude Include="player_arms.h" />
     <ClInclude Include="player_scale.h" />
@@ -676,6 +677,7 @@
     <ClCompile Include="video.cpp" />
     <ClCompile Include="hints.cpp" />
     <ClCompile Include="arms.cpp" />
+    <ClCompile Include="buttons.cpp" />
     <ClCompile Include="gun_hold.cpp" />
     <ClCompile Include="player_arms.cpp" />
     <ClCompile Include="player_scale.cpp" />

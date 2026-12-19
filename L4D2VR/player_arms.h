@@ -1,4 +1,6 @@
 #pragma once
+#include <vector>
+#include "arms.h"
 
 // The player's own arms in VR, from the shoulders below the head to the controllers (the bones:
 // arms.cpp). Drawn with the portal gun's viewmodel in the eyes' main view; in portals, mirrors and
@@ -13,4 +15,11 @@ namespace PlayerArms
     // Around the rendering of the eyes; the poses of the frame are final.
     void BeginEyes();
     void EndEyes();
+
+    // Where the hands grip, for the poses of the frame, in the space of the game's eye.
+    void HandFrames(Arms::Frame &gunHand, Arms::Frame &otherHand);
+
+    // The wrist first, then the fingers' joints and tips of a hand (0 = right, 1 = left) as drawn in
+    // this frame, added to points; none if the arms weren't drawn.
+    void HandPoints(int side, std::vector<Vector> &points);
 }
