@@ -39,8 +39,8 @@ namespace
         oPaint(thisptr);
     }
 
-    // The startup overlay, all of it under g_StartupMutex: Present (main thread) shows it, VR::VR
-    // (the mod's thread) ends it.
+    // The startup overlay, all of it under g_StartupMutex: Present (main thread) shows it, while the
+    // mod's thread makes VR::VR.
     std::mutex g_StartupMutex;
     bool g_StartupEnded = false;
     bool g_StartupPlaced = false;
@@ -156,6 +156,20 @@ void Video::StartupFrame(IDirect3DDevice9 *device)
     if (FAILED(g_D3DVR9->GetBackBufferData(&g_BackBuffer)) || !g_BackBuffer.m_VulkanData.m_nWidth || !g_BackBuffer.m_VulkanData.m_nHeight)
         return;
 
+    // What the game has drawn: normally as large as the window, which can change its size meanwhile.
+    D3DVIEWPORT9 drawn = {};
+    if (SUCCEEDED(device->GetViewport(&drawn)) && !drawn.X && !drawn.Y && drawn.Width && drawn.Height
+        && ((int)drawn.Width != width || (int)drawn.Height != height))
+    {
+        static int loggedWidth = 0, loggedHeight = 0;
+        if (loggedWidth != width || loggedHeight != height)
+            std::cout << "[Video] startup: window " << width << "x" << height << ", drawn " << drawn.Width << "x" << drawn.Height << "\n";
+        loggedWidth = width;
+        loggedHeight = height;
+        width = drawn.Width;
+        height = drawn.Height;
+    }
+
     const vr::VRTextureBounds_t bounds = { 0, 0, (std::min)(1.0f, (float)width / g_BackBuffer.m_VulkanData.m_nWidth),
         (std::min)(1.0f, (float)height / g_BackBuffer.m_VulkanData.m_nHeight) };
     vr::VROverlay()->SetOverlayTextureBounds(g_StartupOverlay, &bounds);
@@ -173,6 +187,11 @@ void Video::StartupFrame(IDirect3DDevice9 *device)
     vr::VRCompositor()->Submit(vr::Eye_Right, &g_BlackTexture.m_VRTexture, nullptr, vr::Submit_Default);
     g_D3DVR9->EndSubmit(black, 1, TRUE);
     vr::VROverlay()->ShowOverlay(g_StartupOverlay);
+}
+
+std::unique_lock<std::mutex> Video::LockStartup()
+{
+    return std::unique_lock<std::mutex>(g_StartupMutex);
 }
 
 void Video::EndStartup()

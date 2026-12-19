@@ -178,9 +178,11 @@ public:
 	virtual void *sub_1005D2C0() = 0;
 	virtual void *sub_1005D2D0() = 0;
 	virtual bool IsInGame() = 0;
-	virtual void *sub_1005F150() = 0;
-	virtual void *sub_1005D2F0() = 0;
-	virtual void *sub_1005D300() = 0;
+	virtual bool IsConnected() = 0;
+	// The loading screen is up (engine.dll, [27] of VEngineClient015: 8A 0D/A0 of one byte, set by
+	// SCR_BeginLoadingPlaque, cleared by [28]; "Attempted to HideLoadingPlaque when not loading...").
+	virtual bool IsDrawingLoadingImage() = 0;
+	virtual void *HideLoadingPlaque() = 0;
 	virtual void *sub_1005D350() = 0;
 	virtual void *sub_1005D3B0() = 0;
 	virtual void *sub_1005D430() = 0;

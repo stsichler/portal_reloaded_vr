@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mutex>
+
 struct IDirect3DDevice9;
 
 // Videos in the headset (video.cpp). As in Portal: Revolution VR (ce96bf4, c948116).
@@ -16,6 +18,9 @@ namespace Video
     // frame meanwhile. An overlay shows the window's part of the back buffer, the eyes are black.
     void StartupFrame(IDirect3DDevice9 *device);
 
-    // VR shows the frames from now on (VR::VR): the startup overlay goes.
+    // The menu overlay or the eyes show the game from now on (VR::Update): the startup overlay goes.
     void EndStartup();
+
+    // No StartupFrame meanwhile: for the mod's thread, when it uses the compositor.
+    std::unique_lock<std::mutex> LockStartup();
 }

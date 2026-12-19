@@ -17,27 +17,18 @@
 #include <thread>
 #include <type_traits>
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <d3d9_vr.h>
 
 VR::VR(Game *game) 
 {
     m_Game = game;
-    Video::EndStartup();
 
-    char errorString[MAX_STR_LEN];
-
-    vr::HmdError error = vr::VRInitError_None;
-    m_System = vr::VR_Init(&error, vr::VRApplication_Scene);
-
-    if (error != vr::VRInitError_None) 
-    {
-        snprintf(errorString, MAX_STR_LEN, "VR_Init failed: %s", vr::VR_GetVRInitErrorAsEnglishDescription(error));
-        Game::errorMsg(errorString);
-        return;
-    }
-
-    vr::EVRInitError peError = vr::VRInitError_None;
+    // dxvk has initialized OpenVR (D3D9InterfaceEx::CreateDevice, which ends the game if that fails).
+    // Not again: the startup overlay is up meanwhile (Video::StartupFrame, in the game's thread).
+    while (!g_D3DVR9) 
+        Sleep(10);
 
     if (!vr::VRCompositor())
     {
@@ -46,7 +37,7 @@ VR::VR(Game *game)
     }
 
     m_Input = vr::VRInput();
-    m_System = vr::OpenVRInternal_ModuleContext().VRSystem();
+    m_System = vr::VRSystem();
 
     m_System->GetRecommendedRenderTargetSize(&m_RenderWidth, &m_RenderHeight);
     char model[vr::k_unMaxPropertyStringSize] = "?";
@@ -85,9 +76,6 @@ VR::VR(Game *game)
     std::thread configParser(&VR::WaitForConfigUpdate, this);
     configParser.detach();
 
-    while (!g_D3DVR9) 
-        Sleep(10);
-
     g_D3DVR9->GetBackBufferData(&m_VKBackBuffer);
     m_Overlay = vr::VROverlay();
     m_Overlay->CreateOverlay("MenuOverlayKey", "MenuOverlay", &m_MainMenuHandle);
@@ -110,12 +98,15 @@ VR::VR(Game *game)
     CreateVignette();
     CreateHudOverlay();
 
-    vr::VRCompositor()->SetTrackingSpace(m_SeatedMode
-        ? vr::TrackingUniverseSeated
-        : vr::TrackingUniverseStanding);
+    {
+        const auto lock = Video::LockStartup();
+        vr::VRCompositor()->SetTrackingSpace(m_SeatedMode
+            ? vr::TrackingUniverseSeated
+            : vr::TrackingUniverseStanding);
 
-    WaitGetPoses(m_Poses);
-    UpdateActions();
+        WaitGetPoses(m_Poses);
+        UpdateActions();
+    }
 
     m_IsInitialized = true;
     m_IsVREnabled = true;
@@ -294,6 +285,7 @@ void VR::Update()
     // A frame of the game: the submit thread gets the poses (frame_submit.cpp); the newest ones it
     // has for the game's logic, fresher ones before the eyes are rendered (Hooks::dRenderView).
     const bool handedOff = SubmitVRTextures();
+    Video::EndStartup();
     UpdateTrackingSpace();
     if (handedOff)
         TakeNewPoses(false);
@@ -419,6 +411,22 @@ bool VR::SubmitVRTextures()
     {
         std::cout << "[Video] full screen video " << (video ? "shown" : "gone") << "\n";
         lastVideo = video;
+    }
+    if (VerboseLog())
+    {
+        // What decides between the loading screen or menu (overlay) and the eyes.
+        IEngineClient *engine = m_Game->m_EngineClient;
+        const std::array<bool, 5> state = { engine->IsDrawingLoadingImage(), engine->IsInGame(), engine->IsConnected(), m_Game->m_VguiSurface->IsCursorVisible(), m_RenderedNewFrame };
+        static std::array<bool, 5> lastState = {};
+        static unsigned frames = 0;
+        if (state != lastState)
+        {
+            std::cout << "[Screen] after " << frames << " frames: loading " << state[0] << ", in game " << state[1] << ", connected " << state[2]
+                      << ", cursor " << state[3] << ", eyes rendered " << state[4] << "\n";
+            lastState = state;
+            frames = 0;
+        }
+        ++frames;
     }
     if (!m_RenderedNewFrame || video)
     {
