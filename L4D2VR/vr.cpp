@@ -1396,7 +1396,7 @@ void VR::UpdateTracking()
     // in the headset for Portal: Revolution VR. The offset is subtracted from the controller's
     // position. The left hand is mirrored, the gun's model isn't: its middle, not Base, has to be
     // in the mirrored place.
-    constexpr float kMiddleLeftOfBase = 0.72f; // the body's width, turned as above (barrel_axis.py)
+    constexpr float kMiddleLeftOfBase = 0.615f; // measured in the game, in both hands
     const Vector gunInHand = { -4.45f, m_LeftHanded ? 0.05f + 2 * kMiddleLeftOfBase : -0.05f, 0.89f };
     m_ViewmodelPosOffset = kGunBaseInModel - (gripInGun + gunInHand) + m_ViewmodelPosCustomOffset;
     turnGun(m_ViewmodelAngCustomOffset);
