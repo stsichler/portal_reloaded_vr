@@ -41,8 +41,7 @@ jobs:
       - name: Build
         run: msbuild l4d2vr.sln /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x86 /p:PostBuildEventUseInBuild=false
 
-      # Same layout as the release zip, minus the game content (portal2_dlc3),
-      # which is not part of this repository and must not be redistributed here.
+      # Same layout as the release zip.
       - name: Package
         shell: pwsh
         run: |
