@@ -62,7 +62,7 @@ Change these on the VR tab or in `Portal Reloaded/VR/config.txt`:
 * `HeadOrientedWalking=true`: the stick walks where you look.
 * `SeatedMode=true` ("Play seated"): for playing seated. Otherwise the game may take you as crouching.
 * `BodyHeight=170`: your body height (cm).
-* `BodyCrouch=false` ("Duck when you crouch"): only the Crouch button ducks.
+* `BodyCrouch=false` (only in `config.txt`): only the Crouch button ducks.
 
 ## If you feel sick
 Change these on the VR tab or in `Portal Reloaded/VR/config.txt`, one after the other. They apply at once.

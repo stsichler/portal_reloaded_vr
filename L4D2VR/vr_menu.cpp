@@ -118,8 +118,8 @@ namespace
 )RES";
 
     // Two columns of kRows rows; a frame unit (wide, tall) is about 50 units of the controls.
-    // The window shows rows up to a y of about 245: 11 rows fit with 22.
-    constexpr int kRows = 11, kRowHeight = 22, kColumnX = 360, kColumnWidth = 330;
+    // The window shows rows up to a y of about 245: 10 rows fit with 25, 11 with 22.
+    constexpr int kRows = 10, kRowHeight = 25, kColumnX = 360, kColumnWidth = 330;
     constexpr const char *kFrameWide = "14", *kFrameTall = "5";
 
     std::string Position(int row)
@@ -188,8 +188,6 @@ namespace
               [](const VR &vr) { return (double)vr.m_SeatedMode; } },
             { "DrpBodyHeight", "Your body height (cm)", "vr_body_height", Steps(140, 210, 5),
               [](const VR &vr) { return (double)vr.m_BodyHeight; } },
-            { "DrpBodyCrouch", "Duck when you crouch", "vr_body_crouch", OnOff(),
-              [](const VR &vr) { return (double)vr.m_BodyCrouch; } },
             { "DrpArms", "Arms and hands", "vr_arms", OnOff(),
               [](const VR &vr) { return (double)vr.m_Arms; } },
             { "DrpPortalPitchRoll", "View tilts with the exit portal", "vr_portal_pitch_roll", OnOff(),
