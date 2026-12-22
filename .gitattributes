@@ -21,6 +21,7 @@ L4D2VR/config.txt  text eol=crlf
 # Binary
 *.png   binary
 *.jpg   binary
+*.ico   binary
 *.dll   binary
 *.lib   binary
 *.pdb   binary

@@ -31,11 +31,13 @@ This game contains flashing lights and fast motion sequences.
 Tested with Oculus Touch controllers (Quest 2). The bindings for Index and Vive Cosmos controllers are untested.
 
 ## How to use
-1. Download [PortalReloadedVR.zip](https://github.com/stsichler/portal_reloaded_vr/releases/latest) and extract it to `steamapps/common/Portal Reloaded`.
+1. Download and run [PortalReloadedVR-Setup.exe](https://github.com/stsichler/portal_reloaded_vr/releases/latest/download/PortalReloadedVR-Setup.exe). It finds the game folder itself.
+   - The setup isn't signed, so Windows SmartScreen can warn: click "More info", then "Run anyway".
+   - Without the setup (e.g. on Linux): extract [PortalReloadedVR.zip](https://github.com/stsichler/portal_reloaded_vr/releases/latest/download/PortalReloadedVR.zip) to `steamapps/common/Portal Reloaded`; `Uninstall_Portal_Reloaded_VR_Mod.cmd` removes it.
 2. Start the game with SteamVR. No launch options needed: the mod adds `-insecure` itself (the game doesn't seem to have VAC).
 3. Adjust VR settings on the VR tab of the game's settings menu.
 
-Updates keep your settings. `Uninstall_Portal_Reloaded_VR_Mod.cmd` in the game folder removes the mod. An update of the game can break it.
+To remove the mod, uninstall "Portal Reloaded VR Mod" under Windows Settings > Apps. Updates keep your settings. An update of the game can break the mod.
 
 ## Controls
 | Oculus Touch | In the game | In the menu |

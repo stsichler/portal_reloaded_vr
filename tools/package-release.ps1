@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Assembles the release ZIP of the Portal Reloaded VR mod.
+Assembles the release ZIP and the setup of the Portal Reloaded VR mod.
 
 .DESCRIPTION
 Combines the build output of the solution with everything else a release needs. The ZIP root is
@@ -19,6 +19,8 @@ portal2_dlc3\ is copied into the ZIP root (pak01_dir.vpk, UpdateSoundCache.cmd,
 maps\soundcache\_master.cache); nothing else of that folder (.git, README) goes into the ZIP.
 Without it the portal gun is shown at the original model's position.
 *.cmd files and config.default.txt are converted to CRLF, whatever the checkout looks like.
+
+The setup (tools\installer.iss) installs the same files, without the .cmd. It needs Inno Setup 6.
 
 .PARAMETER Configuration
 Build configuration to package (default Release).
@@ -112,3 +114,15 @@ $archive = [IO.Compression.ZipFile]::OpenRead($zip)
 try { $archive.Entries | Where-Object { $_.Length -gt 0 } | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.FullName } }
 finally { $archive.Dispose() }
 "-> $zip"
+
+$setup = "$stage-Setup.exe"
+if (Test-Path $setup) { Remove-Item -Force $setup }
+$iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+if (-not $iscc) {
+    $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" |
+        Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+}
+if (-not $iscc) { Write-Warning 'Inno Setup 6 not found: no setup.'; return }
+& $iscc /Q "/DStage=$stage" "/DVersion=$Version" "/O$(Split-Path -Parent $stage)" "/F$name-Setup" (Join-Path $PSScriptRoot 'installer.iss')
+if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+"-> $setup"

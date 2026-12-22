@@ -1,7 +1,8 @@
 name: Release
 
-# Pushing a tag v* builds the Release configuration, packages PortalReloadedVR.zip (including
-# portal2_dlc3 from the private repository) and creates a draft GitHub release for the tag.
+# Pushing a tag v* builds the Release configuration, packages PortalReloadedVR.zip and
+# PortalReloadedVR-Setup.exe (both including portal2_dlc3 from the private repository) and creates
+# a draft GitHub release for the tag.
 # The release notes are the message of the annotated tag (--cleanup=verbatim, otherwise git drops
 # Markdown headings as comment lines):
 #   git tag -a v0.2.0p1-reloaded.4 --cleanup=verbatim -F release-notes.md
@@ -56,13 +57,18 @@ jobs:
       - name: Build
         run: msbuild l4d2vr.sln /m /p:Configuration=Release /p:Platform=x86 /p:PostBuildEventUseInBuild=false "/p:L4D2VRVersion=${{ github.ref_name }}"
 
+      # Pinned: tools/installer.iss is written and tested for Inno Setup 6 (7 is out).
+      - name: Install Inno Setup
+        run: choco install innosetup --version 6.7.1 --no-progress -y
+
       - name: Package
         shell: pwsh
         run: |
           $version = '${{ github.ref_name }}' -replace '^v', ''
           tools/package-release.ps1 -Configuration Release -Version $version -PrivateFiles private
-          # Players download it under the same name as before (linked from the README).
+          # Same names in every release: the README links to the latest one.
           Copy-Item "dist/PortalReloadedVR-$version.zip" dist/PortalReloadedVR.zip
+          Copy-Item "dist/PortalReloadedVR-$version-Setup.exe" dist/PortalReloadedVR-Setup.exe
 
       - name: Create draft release
         shell: pwsh
@@ -77,5 +83,5 @@ jobs:
             Write-Warning "$tag is a lightweight tag: no release notes, edit the draft before publishing."
             Set-Content -Encoding utf8NoBOM release-notes.md ''
           }
-          gh release create $tag dist/PortalReloadedVR.zip --draft --verify-tag --title $tag --notes-file release-notes.md
+          gh release create $tag dist/PortalReloadedVR.zip dist/PortalReloadedVR-Setup.exe --draft --verify-tag --title $tag --notes-file release-notes.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
