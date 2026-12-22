@@ -211,10 +211,9 @@ void Buttons::Update()
         g_PressTime = std::chrono::steady_clock::now();
         QAngle::VectorAngles(button.Target() - vr->m_SetupOrigin, g_PressAngles);
         vr->PulseButtonPress(ball->right);
-        static bool logged = false;
-        if (!logged || VerboseLog())
-            std::cout << "[Buttons] " << (button.brush ? "brush " : "pedestal ") << button.index << " pressed with the " << ball->part << "\n";
-        logged = true;
+        static LogLimit limit(10);
+        if (limit.Take())
+            std::cout << "[Buttons] " << (button.brush ? "brush " : "pedestal ") << button.index << " pressed with the " << ball->part << limit.More() << "\n";
     }
     g_Touching = std::move(touching);
 }

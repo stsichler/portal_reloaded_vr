@@ -110,7 +110,8 @@ void VR::HideVignette()
 
     m_Overlay->HideOverlay(m_VignetteHandle);
     m_VignetteAlpha = 0;
-    if (VerboseLog())
+    static LogLimit limit(10);
+    if (VerboseLog() && limit.Take())
         std::cout << "[VR] vignette for " << std::chrono::duration<float>(std::chrono::steady_clock::now() - m_VignetteShownAt).count()
-                  << " s, up to " << m_VignettePeak << "\n";
+                  << " s, up to " << m_VignettePeak << limit.More() << "\n";
 }

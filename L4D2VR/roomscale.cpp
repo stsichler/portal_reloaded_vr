@@ -115,8 +115,9 @@ namespace
         const Vector ray = offset * ((distance + kWallMargin) / distance);
         const float fraction = FreeFraction(player, eyes, ray);
         const bool atWall = fraction > 0 && fraction < 1;
-        if (atWall != g_State.atWall && VerboseLog())
-            std::cout << "[Roomscale] head " << (atWall ? "at a wall" : "free") << "\n";
+        static LogLimit limit(10);
+        if (atWall != g_State.atWall && VerboseLog() && limit.Take())
+            std::cout << "[Roomscale] head " << (atWall ? "at a wall" : "free") << limit.More() << "\n";
         g_State.atWall = atWall;
         if (!atWall)
             return;
@@ -135,8 +136,9 @@ namespace
         const Vector offset = HeadOffset();
         const float distance = VectorLength(offset);
         const bool pull = (g_State.walking || !PlayerOnGround()) && !Hooks::m_VR->m_ApplyPortalRotationOffset;
-        if (pull != g_State.pullingBack && VerboseLog())
-            std::cout << "[Roomscale] pull back " << (pull ? "started" : "ended") << ", head " << distance << " away\n";
+        static LogLimit limit(10);
+        if (pull != g_State.pullingBack && VerboseLog() && limit.Take())
+            std::cout << "[Roomscale] pull back " << (pull ? "started" : "ended") << ", head " << distance << " away" << limit.More() << "\n";
         g_State.pullingBack = pull;
         const float movedDistance = VectorLength(moved);
         if (!pull || distance < 0.01f || movedDistance > kMaxStep || movedDistance <= 0)
@@ -154,8 +156,9 @@ void Roomscale::Move(float viewYaw, float &forward, float &side)
     const bool walking = std::sqrt(forward * forward + side * side) >= kStickDeadZone;
     const bool follow = Enabled() && state.hasPosition && !walking && PlayerOnGround()
         && distance >= (state.following ? kStopDistance : kStartDistance);
-    if (follow != state.following && VerboseLog())
-        std::cout << "[Roomscale] " << (follow ? "following" : "stopped") << ", head " << distance << " away\n";
+    static LogLimit followLimit(10);
+    if (follow != state.following && VerboseLog() && followLimit.Take())
+        std::cout << "[Roomscale] " << (follow ? "following" : "stopped") << ", head " << distance << " away" << followLimit.More() << "\n";
     state.following = follow;
     state.walking = walking;
     // From now on the view has to go along with the player, not stay where the head is.
@@ -204,8 +207,9 @@ bool Roomscale::Update(const Vector &eyes)
     // and the view has to go along.
     const bool roomMoves = sinceCommand <= kCoastSeconds && VectorLength(step) <= kMaxStep
         && DotProduct(step, state.direction) > 0 && PlayerOnGround();
-    if (state.passedPortal && VerboseLog())
-        std::cout << "[Roomscale] step at the portal " << VectorLength(step) << ", room " << (roomMoves ? "moves along" : "stays") << "\n";
+    static LogLimit stepLimit(10);
+    if (state.passedPortal && VerboseLog() && stepLimit.Take())
+        std::cout << "[Roomscale] step at the portal " << VectorLength(step) << ", room " << (roomMoves ? "moves along" : "stays") << stepLimit.More() << "\n";
     state.passedPortal = false;
     bool moved = false;
     if (roomMoves)
@@ -235,8 +239,9 @@ void Roomscale::ThroughPortal(const float (*matrix)[4])
         state.hasPosition = false;
     }
     state.passedPortal = true;
-    if (VerboseLog())
-        std::cout << "[Roomscale] portal passage, head " << VectorLength(HeadOffset()) << " away\n";
+    static LogLimit limit(10);
+    if (VerboseLog() && limit.Take())
+        std::cout << "[Roomscale] portal passage, head " << VectorLength(HeadOffset()) << " away" << limit.More() << "\n";
 }
 
 void Roomscale::Reset()

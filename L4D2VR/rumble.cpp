@@ -104,8 +104,9 @@ namespace
                 other = true;
         }
         static std::string lastEffects;
-        if (effects != lastEffects && VerboseLog())
-            std::cout << "[Rumble] effects:" << (effects.empty() ? " none" : effects) << "\n";
+        static LogLimit limit(20);
+        if (effects != lastEffects && VerboseLog() && limit.Take())
+            std::cout << "[Rumble] effects:" << (effects.empty() ? " none" : effects) << limit.More() << "\n";
         lastEffects = effects;
         return gun && !other;
     }
@@ -208,11 +209,10 @@ void VR::PulseButtonPress(bool rightHand)
     const vr::EVRInputError error = m_Input->TriggerHapticVibrationAction(rightHand ? m_ActionVibrationRight : m_ActionVibrationLeft, 0,
                                                                          kPulseSeconds, kFrequency, kAmplitude, vr::k_ulInvalidInputValueHandle);
     static vr::EVRInputError lastError = vr::VRInputError_None;
-    if (error != lastError)
-    {
-        lastError = error;
-        std::cout << "[Rumble] button press pulse: error " << error << "\n";
-    }
+    static LogLimit limit(5);
+    if (error != lastError && limit.Take())
+        std::cout << "[Rumble] button press pulse: error " << error << limit.More() << "\n";
+    lastError = error;
 }
 
 // Portal gun effects in the gun hand, scaled by ForceFeedbackPortalGun, the others (damage) in
@@ -232,8 +232,9 @@ void VR::UpdateRumble(bool menuVisible)
     const float otherHand = gunOnly ? 0.0f : game;
     const bool carrying = !menuVisible && GunCarrying();
     static bool lastCarrying = false;
-    if (carrying != lastCarrying && VerboseLog())
-        std::cout << "[Rumble] gun carrying: " << carrying << "\n";
+    static LogLimit limit(10);
+    if (carrying != lastCarrying && VerboseLog() && limit.Take())
+        std::cout << "[Rumble] gun carrying: " << carrying << limit.More() << "\n";
     lastCarrying = carrying;
     if (carrying)
         gunHand = (std::max)(gunHand, kCarryAmplitude * gunScale);
@@ -248,11 +249,10 @@ void VR::UpdateRumble(bool menuVisible)
             continue;
         const vr::EVRInputError error = m_Input->TriggerHapticVibrationAction(action, 0, kPulseSeconds, kFrequency, amplitude, vr::k_ulInvalidInputValueHandle);
         static vr::EVRInputError lastError = vr::VRInputError_None;
-        if (error != lastError)
-        {
-            lastError = error;
-            std::cout << "[Rumble] TriggerHapticVibrationAction: error " << error << "\n";
-        }
+        static LogLimit limit(5);
+        if (error != lastError && limit.Take())
+            std::cout << "[Rumble] TriggerHapticVibrationAction: error " << error << limit.More() << "\n";
+        lastError = error;
     }
 }
 

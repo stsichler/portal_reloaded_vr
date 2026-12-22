@@ -137,15 +137,13 @@ PortalView::Eye::Eye(Game *game, const Vector &gameEye, Vector &origin, QAngle &
     }
 
     // Twice per eye and passage, but every frame with the eye on the portal's plane or two local
-    // players (coop): each eye and way logged once.
-    static bool wasThrough[2] = {}, logged[2][2] = {};
+    // players (coop).
+    static bool wasThrough[2] = {};
+    static LogLimit limit[2] = { LogLimit(10), LogLimit(10) };
     const int eye = name[0] == 'r' ? 1 : 0;
     const bool through = portal != nullptr;
-    if (through != wasThrough[eye] && (!logged[eye][through] || VerboseLog()))
-    {
-        logged[eye][through] = true;
-        std::cout << "[PortalView] " << name << " eye " << (through ? "in a portal, seen from its other side" : "back") << "\n";
-    }
+    if (through != wasThrough[eye] && limit[eye].Take())
+        std::cout << "[PortalView] " << name << " eye " << (through ? "in a portal, seen from its other side" : "back") << limit[eye].More() << "\n";
     wasThrough[eye] = through;
     if (!portal)
         return;

@@ -412,17 +412,25 @@ bool VR::SubmitVRTextures()
         std::cout << "[Video] full screen video " << (video ? "shown" : "gone") << "\n";
         lastVideo = video;
     }
+    IEngineClient *engine = m_Game->m_EngineClient;
+    const bool loading = engine->IsDrawingLoadingImage();
+    static bool wasLoading = false;
+    if (loading && !wasLoading)
+        LogLimit::NewMap();
+    wasLoading = loading;
     if (VerboseLog())
     {
-        // What decides between the loading screen or menu (overlay) and the eyes.
-        IEngineClient *engine = m_Game->m_EngineClient;
-        const std::array<bool, 5> state = { engine->IsDrawingLoadingImage(), engine->IsInGame(), engine->IsConnected(), m_Game->m_VguiSurface->IsCursorVisible(), m_RenderedNewFrame };
+        // What decides between the loading screen or menu (overlay) and the eyes. The eyes aren't
+        // rendered every frame when the game is slower than the headset.
+        const std::array<bool, 5> state = { loading, engine->IsInGame(), engine->IsConnected(), m_Game->m_VguiSurface->IsCursorVisible(), m_RenderedNewFrame };
         static std::array<bool, 5> lastState = {};
         static unsigned frames = 0;
+        static LogLimit limit(20);
         if (state != lastState)
         {
-            std::cout << "[Screen] after " << frames << " frames: loading " << state[0] << ", in game " << state[1] << ", connected " << state[2]
-                      << ", cursor " << state[3] << ", eyes rendered " << state[4] << "\n";
+            if (limit.Take())
+                std::cout << "[Screen] after " << frames << " frames: loading " << state[0] << ", in game " << state[1] << ", connected " << state[2]
+                          << ", cursor " << state[3] << ", eyes rendered " << state[4] << limit.More() << "\n";
             lastState = state;
             frames = 0;
         }
@@ -622,8 +630,9 @@ void VR::GetPoses()
         if (!pose.bPoseIsValid)
             return;
         const bool known = GetTipPose(role, pose, pose.mDeviceToAbsoluteTracking);
-        if (known != m_AimFromTip[hand])
-            std::cout << "[VR] " << (hand == 0 ? "gun hand" : "other hand") << " aims along " << (known ? "SteamVR's laser\n" : "the controller - 30 deg\n");
+        static LogLimit limit(10);
+        if (known != m_AimFromTip[hand] && limit.Take())
+            std::cout << "[VR] " << (hand == 0 ? "gun hand" : "other hand") << " aims along " << (known ? "SteamVR's laser" : "the controller - 30 deg") << limit.More() << "\n";
         m_AimFromTip[hand] = known;
     };
     useTip(rightControllerPose, m_LeftHanded ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand, 0);
@@ -1417,8 +1426,9 @@ void VR::UpdateTracking()
 
     // No aim help while carrying an object: no portals can be placed then (as in Revolution).
     const bool carrying = GunCarrying();
-    if (carrying != m_GunCarrying && VerboseLog())
-        std::cout << "[VR] gun carrying: " << carrying << "\n";
+    static LogLimit carryingLimit(10);
+    if (carrying != m_GunCarrying && VerboseLog() && carryingLimit.Take())
+        std::cout << "[VR] gun carrying: " << carrying << carryingLimit.More() << "\n";
     m_GunCarrying = carrying;
 
     if (m_AimMode == 2) {
@@ -1436,12 +1446,9 @@ void VR::UpdateTracking()
                 portalPlayer->m_PointLaser->SetControlPoint(2, m_Game->m_singlePlayerPortalColors[activeWeapon->m_iLastFiredPortal] * 0.5f);
             }
             else {
-                static bool logged = false;
-                if (!logged || VerboseLog())
-                {
-                    logged = true;
-                    std::cout << "[VR] aim laser created\n";
-                }
+                static LogLimit limit(10);
+                if (limit.Take())
+                    std::cout << "[VR] aim laser created" << limit.More() << "\n";
                 m_Game->m_Hooks->CreatePingPointer(localPlayer, m_AimPos);
             }
         }
@@ -1494,14 +1501,11 @@ void VR::UpdateShotStart(uint32_t *localPlayer)
     ray.Init(m_SetupOrigin, GetMuzzle());
     m_Game->m_EngineTrace->TraceRay(ray, MASK_SHOT | MASK_SHOT_HULL, &tracefilter, &trace);
 
-    // Changes often with the muzzle at an edge: each way logged once.
+    // Changes often with the muzzle at an edge.
     const bool blocked = trace.fraction < 1.0f;
-    static bool logged[2] = {};
-    if (blocked != m_ShotFromEyes && (!logged[blocked] || VerboseLog()))
-    {
-        logged[blocked] = true;
-        std::cout << "[VR] shot starts at the " << (blocked ? "eyes" : "muzzle") << "\n";
-    }
+    static LogLimit limit(10);
+    if (blocked != m_ShotFromEyes && limit.Take())
+        std::cout << "[VR] shot starts at the " << (blocked ? "eyes" : "muzzle") << limit.More() << "\n";
     m_ShotFromEyes = blocked;
 }
 
@@ -1789,11 +1793,21 @@ void VR::ParseConfigFile()
     // Parse a single entry with key 'key' from the config into 'target'.
     // If the entry does not exist, or if the parsing fails, sets 'target' to
     // 'defaultValue'.
+    // Logged once, then when it changes: the VR menu writes config.txt for each change, and each
+    // write makes this run again.
+    static std::unordered_map<std::string, std::string> logged;
     const auto parseOrDefault = [&](const char* key, auto& target,
-                                    const auto& defaultValue) 
-    { 
+                                    const auto& defaultValue)
+    {
         target = parseConfigEntry(userConfig, *m_Game, key, defaultValue);
-        std::cout << "Setting '" << key << "' to '" << target << "'\n";
+        std::ostringstream value;
+        value << target;
+        const auto [entry, added] = logged.try_emplace(key, value.str());
+        if (added || entry->second != value.str())
+        {
+            entry->second = value.str();
+            std::cout << "Setting '" << key << "' to '" << target << "'\n";
+        }
     };
 
     // Parses a vector or angle from the config into 'target'. The XYZ coordinates

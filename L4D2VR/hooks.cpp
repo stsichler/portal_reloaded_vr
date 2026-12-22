@@ -3,6 +3,7 @@
 #include "game.h"
 #include "gun_hold.h"
 #include "hints.h"
+#include "log.h"
 #include "texture.h"
 #include "sdk.h"
 #include "sdk_server.h"
@@ -366,8 +367,11 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 			m_VR->UpdateTracking();
 			Roomscale::ThroughPortal(PortalView::PassageMatrix());
 			PortalView::PlaceViewModelsAgain(m_VR);
-			std::cout << "[Portal] view jumped " << distance << " units after " << frames << " frame(s), turned by "
-				<< m_VR->m_PortalRotationOffset.y << " deg\n";
+			// Each passage, but endlessly falling through two portals several per second.
+			static LogLimit limit(20);
+			if (limit.Take())
+				std::cout << "[Portal] view jumped " << distance << " units after " << frames << " frame(s), turned by "
+					<< m_VR->m_PortalRotationOffset.y << " deg" << limit.More() << "\n";
 
 			m_VR->m_ApplyPortalRotationOffset = false;
 			jumped = true;
@@ -904,14 +908,18 @@ void __fastcall Hooks::dPlayerPortalled(void* ecx, void* edx, void* a2, __int64 
 				m_VR->m_RotationOffset.x += m_VR->m_PortalRotationOffset.x;
 				m_VR->m_RotationOffset.z += m_VR->m_PortalRotationOffset.z;
 			}
-			std::cout << "[Portal] next passage before the view jumped, turned by " << m_VR->m_PortalRotationOffset.y << " deg now\n";
+			static LogLimit limit(20);
+			if (limit.Take())
+				std::cout << "[Portal] next passage before the view jumped, turned by " << m_VR->m_PortalRotationOffset.y << " deg now" << limit.More() << "\n";
 		}
 		m_VR->m_PortalRotationOffset = angAbsRotationAfter - angAbsRotationBefore;
 		m_VR->m_ApplyPortalRotationOffset = true;
 		// a2 is the portal entered (C_Portal_Base2D): the function reads its linked portal and matrix.
 		PortalView::SeePassage(a2);
-		std::cout << "[Portal] player portalled" << (a2 ? "" : " (no portal)") << ", view to turn by "
-			<< m_VR->m_PortalRotationOffset.y << " deg at the jump\n";
+		static LogLimit limit(20);
+		if (limit.Take())
+			std::cout << "[Portal] player portalled" << (a2 ? "" : " (no portal)") << ", view to turn by "
+				<< m_VR->m_PortalRotationOffset.y << " deg at the jump" << limit.More() << "\n";
 	}
 
 	return;
