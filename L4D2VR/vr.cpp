@@ -8,6 +8,7 @@
 #include "vr_menu.h"
 #include "video.h"
 #include "log.h"
+#include "roomscale.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -980,9 +981,14 @@ void VR::ProcessInput()
         m_Game->ClientCmd_Unrestricted(state ? "+jump" : "-jump");
     }
 
+    // The Crouch button and crouching for real: either one ducks.
     if (CheckDigitalActionChanged(m_ActionCrouch, state))
+        m_CrouchButton = state;
+    UpdateBodyCrouch();
+    if ((m_CrouchButton || m_CrouchedByBody) != m_DuckSent)
     {
-        m_Game->ClientCmd_Unrestricted(state ? "+duck" : "-duck");
+        m_DuckSent = !m_DuckSent;
+        m_Game->ClientCmd_Unrestricted(m_DuckSent ? "+duck" : "-duck");
     }
 
     if (CheckDigitalActionChanged(m_ActionUse, state))
@@ -1055,6 +1061,33 @@ void VR::ProcessInput()
         m_Game->ClientCmd_Unrestricted("gameui_activate");
         RepositionOverlays();
     }
+}
+
+// BodyCrouch, not seated: the player ducks while the player's eyes are lower than CrouchEyeHeight
+// of their standing height, and stands up a bit above it. Only on the ground: in the air the game
+// ducks without lowering the eyes, which would make m_EyeLift lift them. As in Portal: Revolution VR
+// (e100ca8).
+void VR::UpdateBodyCrouch()
+{
+    constexpr float kStandUpAbove = 0.05f; // share of the standing eye height above CrouchEyeHeight
+    const float standing = (m_BodyHeight - kEyeBelowCrown) / 100; // meters
+    const float eyes = m_HmdPose.TrackedDevicePos.z;
+    bool crouched = m_CrouchedByBody; // stays without tracking
+    if (m_SeatedMode || !m_BodyCrouch)
+        crouched = false;
+    else if (!m_Poses[vr::k_unTrackedDeviceIndex_Hmd].bPoseIsValid)
+        ;
+    else if (eyes < standing * m_CrouchEyeHeight)
+        crouched = true;
+    else if (eyes > standing * (m_CrouchEyeHeight + kStandUpAbove))
+        crouched = false;
+
+    if (crouched == m_CrouchedByBody || !Roomscale::OnGround())
+        return;
+    m_CrouchedByBody = crouched;
+    static LogLimit limit(10);
+    if (limit.Take())
+        std::cout << "[VR] body crouch: " << (crouched ? "ducks" : "stands up") << ", eyes at " << eyes << " m of " << standing << limit.More() << "\n";
 }
 
 VMatrix VR::VMatrixFromHmdMatrix(const vr::HmdMatrix34_t &hmdMat)
@@ -1292,6 +1325,7 @@ void VR::UpdateTracking()
         m_HmdPosRelative.z -= 64;
     else
         m_HmdPosRelative.z += (m_BodyHeight - kEyeBelowCrown) / 100 * m_VRScale - 64;
+    m_HmdPosRelative.z += m_EyeLift;
 
     // Roomscale setup
     /*Vector cameraMovingDirection = m_Center - m_SetupOriginPrev;
@@ -1833,6 +1867,8 @@ void VR::ParseConfigFile()
     parseOrDefault("SeatedMode", m_SeatedMode, false);
     parseOrDefault("Roomscale", m_Roomscale, true);
     parseOrDefault("BodyHeight", m_BodyHeight, 170.0f);
+    parseOrDefault("BodyCrouch", m_BodyCrouch, true);
+    parseOrDefault("CrouchEyeHeight", m_CrouchEyeHeight, 0.75f);
     parseOrDefault("Arms", m_Arms, true);
     parseOrDefault("HudDistance", m_HudDistance, 0.8f);
     parseOrDefault("RenderAhead", m_RenderAhead, true);

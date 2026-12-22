@@ -13,6 +13,7 @@ This game contains flashing lights and fast motion sequences.
 ## Things that work
 * Singleplayer, Multiplayer
 * 6DoF VR view, Seated Mode, Room-Scale Mode
+* You duck when you crouch, unless you play seated (can be switched off on the VR tab)
 * Motion controls for portal gun and grabbable objects
 * 3rd portal (trigger of the hand without the portal gun)
 * Walk where the controller points; left-handed play: see `LeftHanded`, `WalkWithRightStick` and `HeadOrientedWalking` in `VR\config.txt`

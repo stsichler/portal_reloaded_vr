@@ -273,6 +273,10 @@ public:
 	bool m_Roomscale = true; // the player follows the head walking in the room (roomscale.cpp)
 	float m_BodyHeight = 170.0f; // cm: the player's body is as tall (player_scale.cpp); seated, the eyes are kEyeBelowCrown lower
 	static constexpr float kEyeBelowCrown = 11.0f; // cm, about the same for all adults
+	// Not seated, the player ducks when the eyes are lower than m_CrouchEyeHeight of their standing
+	// height (from m_BodyHeight). See UpdateBodyCrouch.
+	bool m_BodyCrouch = true;
+	float m_CrouchEyeHeight = 0.75f;
 	bool m_Arms = true; // the player's own arms (player_arms.cpp)
 	float m_HudDistance = 0.8f; // meters from the eyes to the HUD overlay; it always spans 60 degrees
 	float m_HudPlacedDistance = 0; // the distance the HUD overlay is placed at
@@ -287,6 +291,13 @@ public:
 	float m_VignetteTurning = 0.8f; // 0 = off, 1 = black
 	float m_VignetteAfterPortal = 1.0f; // 0 = off, 1 = black
 	float m_VignetteClearAngle = 20.0f; // degrees from the center of the view that stay clear
+
+	bool m_CrouchButton = false; // the Crouch action is held
+	bool m_CrouchedByBody = false; // the player crouches, see UpdateBodyCrouch
+	bool m_DuckSent = false; // +duck is in effect
+	// Game units the eyes are higher than the game puts them: it lowers them when the player model
+	// ducks because the player crouches, whose eyes are lower already. Set by Roomscale::Update.
+	float m_EyeLift = 0;
 
 	// Vignette state (vignette.cpp)
 	float m_VignetteMoving = 0; // current alpha from walking and turning, fades in and out
@@ -334,6 +345,7 @@ public:
 	void GetViewParameters();
 	void ProcessMenuInput();
 	void ProcessInput();
+	void UpdateBodyCrouch();
 	VMatrix VMatrixFromHmdMatrix(const vr::HmdMatrix34_t &hmdMat);
 	vr::HmdMatrix34_t GetControllerTipMatrix(vr::ETrackedControllerRole controllerRole);
 	// Where SteamVR's laser starts and points for a controller pose. False while that isn't known.

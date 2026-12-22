@@ -14,7 +14,11 @@ namespace Roomscale
 
     // Once per frame with the game's eyes, after the view's turn at a portal and before the eyes
     // are placed. True if the room moved: the gun, placed earlier in the frame, has to follow.
+    // Also without Roomscale: gives the eyes back what ducking takes (VR::m_EyeLift).
     bool Update(const Vector &eyes);
+
+    // The local player stands on the ground; false without a player.
+    bool OnGround();
 
     // The view jumped through a portal (its matrix, may be null): walking after the head goes on
     // behind the portal.

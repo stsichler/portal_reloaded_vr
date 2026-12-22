@@ -16,6 +16,11 @@ namespace
     // C_BasePlayer m_fFlags (client.dll, receive table DT_BasePlayer), FL_ONGROUND.
     constexpr int kPlayer_Flags = 0xf8;
     constexpr int kPlayerFlag_OnGround = 1;
+    // C_BasePlayer m_vecViewOffset[2] (receive tables DT_LocalPlayerExclusive and
+    // DT_PortalNonLocalPlayerExclusive, RecvProp at rva 0x8f529: push 0x104, push "m_vecViewOffset[2]"):
+    // the eyes above the feet, kPlayer_EyeHeight standing, less while the player ducks.
+    constexpr int kPlayer_ViewHeight = 0x104;
+    constexpr float kPlayer_EyeHeight = 64;
 
     // Distances in game units.
     constexpr float kStartDistance = 6; // about 14 cm
@@ -102,6 +107,46 @@ namespace
         return trace.fraction;
     }
 
+    // When the player model ducks because the player crouches (VR::UpdateBodyCrouch), the game lowers
+    // its eyes, but the player's are lower already: m_EyeLift gives back what the game takes, until
+    // it stands again. Not through a ceiling, e.g. in a low passage. As in Portal: Revolution VR
+    // (e100ca8). True if the lift changed.
+    bool UpdateEyeLift(const Vector &eyes)
+    {
+        static bool lifting = false;
+        VR *vr = Hooks::m_VR;
+        uint8_t *player = LocalPlayer();
+        float lift = 0;
+        if (player)
+        {
+            const float viewHeight = *reinterpret_cast<const float *>(player + kPlayer_ViewHeight);
+            if (vr->m_CrouchedByBody)
+                lifting = true;
+            else if (viewHeight >= kPlayer_EyeHeight - 0.1f)
+                lifting = false;
+            if (lifting)
+                lift = (std::max)(0.0f, kPlayer_EyeHeight - viewHeight);
+        }
+
+        // The head above the game's eyes with this lift.
+        const float head = vr->m_HmdPosRelative.z - vr->m_EyeLift + lift;
+        if (lift > 0 && head > 0)
+        {
+            const Vector ray(0, 0, head + kWallMargin);
+            float fraction = FreeFraction(player, eyes, ray);
+            if (fraction <= 0)
+                fraction = 1; // the eyes are in something
+            const float allowed = (std::max)(0.0f, fraction * (head + kWallMargin) - kWallMargin);
+            if (allowed < head)
+                lift = (std::max)(0.0f, lift - (head - allowed));
+        }
+
+        const bool changed = lift != vr->m_EyeLift;
+        vr->m_HmdPosRelative.z += lift - vr->m_EyeLift;
+        vr->m_EyeLift = lift;
+        return changed;
+    }
+
     // Walking on when the player can't go further must not take the head into the wall. Checked at
     // the height of the player's eyes: that's in free space, the head's height may not be.
     void KeepHeadOutOfWalls(const Vector &eyes)
@@ -177,13 +222,19 @@ void Roomscale::Move(float viewYaw, float &forward, float &side)
     TurnMove(speed, 0, RAD2DEG(std::atan2(offset.y, offset.x)) + pendingYaw, viewYaw, forward, side);
 }
 
+bool Roomscale::OnGround()
+{
+    return PlayerOnGround();
+}
+
 bool Roomscale::Update(const Vector &eyes)
 {
+    const bool lifted = UpdateEyeLift(eyes);
     State &state = g_State;
     if (!Enabled())
     {
         state.hasPosition = false;
-        return false;
+        return lifted;
     }
 
     VR *vr = Hooks::m_VR;
@@ -221,7 +272,7 @@ bool Roomscale::Update(const Vector &eyes)
     moved |= PullHeadBack(eyes - last);
     const Vector before = vr->m_HmdPosRelative;
     KeepHeadOutOfWalls(eyes);
-    return moved || before.x != vr->m_HmdPosRelative.x || before.y != vr->m_HmdPosRelative.y;
+    return lifted || moved || before.x != vr->m_HmdPosRelative.x || before.y != vr->m_HmdPosRelative.y;
 }
 
 void Roomscale::ThroughPortal(const float (*matrix)[4])
