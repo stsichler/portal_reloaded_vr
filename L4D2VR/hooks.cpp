@@ -785,6 +785,10 @@ void Hooks::dVGui_Paint(void *ecx, void *edx, int mode)
 		loggedModes |= 1 << ((mode & 7) + (m_HudPass ? 8 : 0));
 		std::cout << "[Hooks] VGui_Paint mode " << mode << (m_HudPass ? " in the HUD pass" : "") << "\n";
 	}
+	// Menus: dxvk stretches them to the whole back buffer outside the game (SetViewport); the menu
+	// overlay shows the part they were drawn to, not what IsInGame says at the submit.
+	if (!m_HudPass && (mode & PAINT_UIPANELS))
+		m_VR->m_MenuDrawnInGame = m_Game->m_EngineClient->IsInGame() ? 1 : 0;
 	if (!m_HudPass && (mode & PAINT_UIPANELS) && !m_Game->m_VguiSurface->IsCursorVisible() && m_VR->BeginHudPaint(true))
 	{
 		m_HudPainting = true;

@@ -452,7 +452,16 @@ bool VR::SubmitVRTextures()
         HideHud();
 
         vr::VRTextureBounds_t bounds{ 0, 0, 1, 1 };
-        if (m_Game->m_EngineClient->IsInGame())
+        const bool inGameNow = m_Game->m_EngineClient->IsInGame();
+        const bool drawnInGame = m_MenuDrawnInGame < 0 ? inGameNow : m_MenuDrawnInGame == 1;
+        if (drawnInGame != inGameNow)
+        {
+            static LogLimit limit(10);
+            if (limit.Take())
+                std::cout << "[VR] menu drawn " << (drawnInGame ? "in" : "outside") << " the game, shown as drawn" << limit.More() << "\n";
+        }
+        m_MenuDrawnInGame = -1;
+        if (drawnInGame)
         {
             // menu only renders to the window portion of the texture. Until we figure out a proper fix,
             // as a workaround only show that portion of the texture
@@ -493,6 +502,7 @@ bool VR::SubmitVRTextures()
 
     // The eyes and the HUD overlay's texture (hud.cpp) to the submit thread (frame_submit.cpp).
     m_RenderedNewFrame = false;
+    m_MenuDrawnInGame = -1;
     if (!g_D3DVR9)
         return false;
     HandOffFrame();

@@ -244,6 +244,7 @@ public:
 	QAngle m_PortalRotationOffset = {0, 0, 0};
 	QAngle m_RotationOffset = { 0, 0, 0 };
 	bool m_OverrideEyeAngles = false;
+	int m_MenuDrawnInGame = -1; // IsInGame when the menus of this frame were drawn (Hooks::dVGui_Paint); -1: none
 	std::chrono::steady_clock::time_point m_PrevFrameTime;
 	bool m_InitialPosReset = false;
 	int m_TrackingSpaceSettleFrames = 0; // until the poses are from the current tracking space
