@@ -10,16 +10,18 @@
 #ifndef Version
   #define Version "dev"
 #endif
+; The "-reloaded" of the tags only tells the releases of this repo apart, the name says it already.
+#define ShownVersion StringChange(Version, "-reloaded", "")
 
 [Setup]
 ; Never change the AppId: updates and the uninstaller find the installation by it.
 AppId={{C63C0CCC-5343-4C3F-BE62-EC9864DABE32}
 AppName=Portal Reloaded VR Mod
-AppVersion={#Version}
+AppVersion={#ShownVersion}
 AppPublisher=Stefan Sichler
 AppPublisherURL=https://github.com/stsichler/portal_reloaded_vr
 AppSupportURL=https://github.com/stsichler/portal_reloaded_vr/issues
-UninstallDisplayName=Portal Reloaded VR Mod {#Version}
+UninstallDisplayName=Portal Reloaded VR Mod {#ShownVersion}
 DefaultDirName={code:GameDir}
 AppendDefaultDirName=no
 DirExistsWarning=no
