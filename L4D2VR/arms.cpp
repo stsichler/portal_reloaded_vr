@@ -4,13 +4,16 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace
 {
-    // studiohdr_t (version 49): bone count and offset of the bones; mstudiobone_t: 0xD8 bytes,
-    // +0 offset of its name (from the bone), +4 parent.
+    // studiohdr_t (version 49): checksum, name, bone count and offset of the bones; mstudiobone_t:
+    // 0xD8 bytes, +0 offset of its name (from the bone), +4 parent.
+    constexpr int kStudio_Checksum = 0x08;
+    constexpr int kStudio_Name = 0x0C; // char[64]
     constexpr int kStudio_BoneCount = 0x9C;
     constexpr int kStudio_BoneIndex = 0xA0;
     constexpr int kBone_Size = 0xD8;
@@ -43,6 +46,7 @@ namespace
     struct Skeleton
     {
         const void *studioHdr = nullptr;
+        int checksum = 0, count = 0; // to tell another model loaded at the same address
         bool valid = false;
         int bicep[2] = {}, elbow[2] = {}, wrist[2] = {}; // 0 = right, 1 = left
         int weapon = -1;
@@ -55,7 +59,14 @@ namespace
             int bone, parent;
         };
         std::vector<Tip> tips[2]; // the fingers' last joints: their tips lie beyond
-    } g_Skeleton;
+    };
+
+    // One per player model: in coop each local player draws its own robot. g_Skeleton: that of the
+    // model last given to Apply (only Load changes g_Skeletons, and Apply sets g_Skeleton anew).
+    constexpr size_t kMaxSkeletons = 8;
+    std::vector<Skeleton> g_Skeletons;
+    const Skeleton *g_Skeleton = nullptr;
+    std::set<std::string> g_LoggedModels; // each model's message only once
 
     // Chell's right wrist in the frame of the hand (forward, left, up), at the gun's grip: how the
     // game's animation holds the gun, measured over 10 s of its idle sway with the body facing the
@@ -153,16 +164,28 @@ namespace
         return hdr + *reinterpret_cast<const int *>(hdr + kStudio_BoneIndex) + index * kBone_Size;
     }
 
-    bool Load(const void *studioHdr)
+    // The model's skeleton, read once and kept.
+    const Skeleton &Load(const void *studioHdr)
     {
-        Skeleton &skeleton = g_Skeleton;
-        if (skeleton.studioHdr == studioHdr)
-            return skeleton.valid;
+        const auto hdr = static_cast<const uint8_t *>(studioHdr);
+        const int checksum = *reinterpret_cast<const int *>(hdr + kStudio_Checksum);
+        const int count = *reinterpret_cast<const int *>(hdr + kStudio_BoneCount);
+        auto known = std::find_if(g_Skeletons.begin(), g_Skeletons.end(), [&](const Skeleton &s) { return s.studioHdr == studioHdr; });
+        if (known != g_Skeletons.end() && known->checksum == checksum && known->count == count)
+            return *known;
+        if (known == g_Skeletons.end())
+        {
+            if (g_Skeletons.size() >= kMaxSkeletons)
+                g_Skeletons.erase(g_Skeletons.begin());
+            known = g_Skeletons.emplace(g_Skeletons.end());
+        }
+        Skeleton &skeleton = *known;
         skeleton = {};
         skeleton.studioHdr = studioHdr;
-
-        const auto hdr = static_cast<const uint8_t *>(studioHdr);
-        const int count = *reinterpret_cast<const int *>(hdr + kStudio_BoneCount);
+        skeleton.checksum = checksum;
+        skeleton.count = count;
+        const std::string model(reinterpret_cast<const char *>(hdr + kStudio_Name), strnlen(reinterpret_cast<const char *>(hdr + kStudio_Name), 64));
+        const bool log = g_LoggedModels.insert(model).second;
         const auto find = [&](const char *name)
         {
             for (int i = 0; i < count; ++i)
@@ -187,8 +210,9 @@ namespace
         {
             if (clavicle[s] < 0 || skeleton.bicep[s] < 0 || skeleton.elbow[s] < 0 || skeleton.wrist[s] < 0 || weapon < 0)
             {
-                std::cout << "[Arms] the player model has no bones of Chell's arms (" << count << " bones), no arms\n";
-                return false;
+                if (log)
+                    std::cout << "[Arms] " << model << " has no bones of Chell's arms (" << count << " bones), no arms\n";
+                return skeleton;
             }
         }
 
@@ -263,9 +287,10 @@ namespace
                 skeleton.tips[skeleton.side[i]].push_back({ i, *reinterpret_cast<const int *>(Bone(hdr, i) + kBone_Parent) });
         }
         skeleton.valid = true;
-        std::cout << "[Arms] Chell's arm bones found (" << count << " bones, " << mirrored << " on the left with a counterpart, "
-                  << skeleton.hand[0].size() << " in the right hand, " << skeleton.tips[0].size() << " fingertips)\n";
-        return true;
+        if (log)
+            std::cout << "[Arms] " << model << ": Chell's arm bones found (" << count << " bones, " << mirrored << " on the left with a counterpart, "
+                      << skeleton.hand[0].size() << " in the right hand, " << skeleton.tips[0].size() << " fingertips)\n";
+        return skeleton;
     }
 
     struct ArmPose
@@ -289,7 +314,7 @@ namespace
                      const Vector &forward, const Vector &outward, const Vector &up, float body)
     {
         const float length = kArmLength * body, thickness = kArmThickness * body;
-        const Skeleton &skeleton = g_Skeleton;
+        const Skeleton &skeleton = *g_Skeleton;
         ArmPose pose;
         const matrix3x4_t &wristBefore = bones[skeleton.wrist[s]];
         const Vector s0 = Column(bones[skeleton.bicep[s]], 3), e0 = Column(bones[skeleton.elbow[s]], 3), w0 = Column(wristBefore, 3);
@@ -360,9 +385,12 @@ namespace
 
 bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
 {
-    if (!studioHdr || !bones || !Load(studioHdr))
+    if (!studioHdr || !bones)
         return false;
-    const Skeleton &skeleton = g_Skeleton;
+    g_Skeleton = &Load(studioHdr);
+    const Skeleton &skeleton = *g_Skeleton;
+    if (!skeleton.valid)
+        return false;
 
     // The left arm as the mirror image of the right one, which holds the gun, across the aim's
     // vertical plane: so the left hand holds its controller as the right one holds the gun, and
@@ -473,12 +501,14 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
 
 bool Arms::Usable()
 {
-    return !g_Skeleton.studioHdr || g_Skeleton.valid;
+    return !g_Skeleton || g_Skeleton->valid;
 }
 
 void Arms::HandPoints(const matrix3x4_t *bones, size_t count, int side, std::vector<Vector> &points)
 {
-    const Skeleton &skeleton = g_Skeleton;
+    if (!g_Skeleton)
+        return;
+    const Skeleton &skeleton = *g_Skeleton;
     if (!skeleton.valid || (side != 0 && side != 1) || count < skeleton.part.size())
         return;
     points.push_back(Column(bones[skeleton.wrist[side]], 3));

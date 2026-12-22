@@ -1,6 +1,7 @@
 #include "portal_view.h"
 #include "game.h"
 #include "hooks.h"
+#include "log.h"
 #include "sdk.h"
 #include "trace.h"
 #include "vr.h"
@@ -135,14 +136,17 @@ PortalView::Eye::Eye(Game *game, const Vector &gameEye, Vector &origin, QAngle &
         portal = reinterpret_cast<const uint8_t *>(Hooks::UTIL_Portal_FirstAlongRay_Client(ray, closer));
     }
 
-    // An event, not a frame: twice per eye and passage.
-    static bool wasThrough[2] = {};
-    bool &logged = wasThrough[name[0] == 'r' ? 1 : 0];
-    if ((portal != nullptr) != logged)
+    // Twice per eye and passage, but every frame with the eye on the portal's plane or two local
+    // players (coop): each eye and way logged once.
+    static bool wasThrough[2] = {}, logged[2][2] = {};
+    const int eye = name[0] == 'r' ? 1 : 0;
+    const bool through = portal != nullptr;
+    if (through != wasThrough[eye] && (!logged[eye][through] || VerboseLog()))
     {
-        logged = portal != nullptr;
-        std::cout << "[PortalView] " << name << " eye " << (logged ? "in a portal, seen from its other side" : "back") << "\n";
+        logged[eye][through] = true;
+        std::cout << "[PortalView] " << name << " eye " << (through ? "in a portal, seen from its other side" : "back") << "\n";
     }
+    wasThrough[eye] = through;
     if (!portal)
         return;
 

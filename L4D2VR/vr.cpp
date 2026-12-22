@@ -1436,7 +1436,12 @@ void VR::UpdateTracking()
                 portalPlayer->m_PointLaser->SetControlPoint(2, m_Game->m_singlePlayerPortalColors[activeWeapon->m_iLastFiredPortal] * 0.5f);
             }
             else {
-                std::cout << "Creating Point Laser Beam Sight Thingy" << "\n";
+                static bool logged = false;
+                if (!logged || VerboseLog())
+                {
+                    logged = true;
+                    std::cout << "[VR] aim laser created\n";
+                }
                 m_Game->m_Hooks->CreatePingPointer(localPlayer, m_AimPos);
             }
         }
@@ -1489,9 +1494,14 @@ void VR::UpdateShotStart(uint32_t *localPlayer)
     ray.Init(m_SetupOrigin, GetMuzzle());
     m_Game->m_EngineTrace->TraceRay(ray, MASK_SHOT | MASK_SHOT_HULL, &tracefilter, &trace);
 
+    // Changes often with the muzzle at an edge: each way logged once.
     const bool blocked = trace.fraction < 1.0f;
-    if (blocked != m_ShotFromEyes)
+    static bool logged[2] = {};
+    if (blocked != m_ShotFromEyes && (!logged[blocked] || VerboseLog()))
+    {
+        logged[blocked] = true;
         std::cout << "[VR] shot starts at the " << (blocked ? "eyes" : "muzzle") << "\n";
+    }
     m_ShotFromEyes = blocked;
 }
 
