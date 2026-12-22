@@ -8,7 +8,7 @@ namespace VTables
     // The vtable of className in module (the one of its subobject at offset), nullptr if missing.
     void **Find(const char *module, const char *className, uint32_t offset = 0);
 
-    // Its number of entries: those that point into the module's code.
+    // Its number of entries: the pointers into the module's code.
     int Length(void *const *vtable, const char *module);
 
     // Find, but nullptr (and a line in the log) if the vtable doesn't have length entries: the game
