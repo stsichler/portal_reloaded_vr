@@ -21,6 +21,12 @@ namespace Video
     // The menu overlay or the eyes show the game from now on (VR::Update): the startup overlay goes.
     void EndStartup();
 
+    // g_Game is ready (InitL4D2VR): StartupFrame waits for it before the game draws its menu.
+    void ModReady();
+
+    // StartupFrame has waited: every frame since then is drawn with g_Game.
+    bool WaitedForMod();
+
     // No StartupFrame meanwhile: for the mod's thread, when it uses the compositor.
     std::unique_lock<std::mutex> LockStartup();
 }
