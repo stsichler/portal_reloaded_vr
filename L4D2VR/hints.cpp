@@ -95,10 +95,16 @@ void Hints::Install()
     void *const *engine = globalOf(first);
     void **engineClient = VTables::FindChecked("engine.dll", "CEngineClient", kEngineClient_VTableLength);
     auto lookup = engineClient ? static_cast<uint8_t *>(engineClient[kEngineClient_KeyLookupBinding]) : nullptr;
-    if (!first || !next || !engine || !*engine || globalOf(next) != engine || *static_cast<void **const *>(*engine) != engineClient
-        || !lookup || memcmp(lookup, kKeyLookupBinding_Start, sizeof(kKeyLookupBinding_Start)) != 0)
+    // client.dll sets *engine when the game initializes it; the mod's thread can come first (seen once
+    // in 8 starts under Proton). Then only the signatures and the vtable vouch for it.
+    const char *missing = !first ? "first call" : !next ? "next call" : !engine || globalOf(next) != engine ? "engine pointer"
+                        : !engineClient ? "CEngineClient"
+                        : *engine && *static_cast<void **const *>(*engine) != engineClient ? "engine is no CEngineClient"
+                        : !lookup || memcmp(lookup, kKeyLookupBinding_Start, sizeof(kKeyLookupBinding_Start)) != 0 ? "Key_LookupBindingEx"
+                        : nullptr;
+    if (missing)
     {
-        std::cout << "[Hooks] hint key lookup not found (other game version?): the hints show keyboard keys\n";
+        std::cout << "[Hooks] hint key lookup not found (" << missing << "): the hints show keyboard keys\n";
         return;
     }
     g_LookupFirstReturn = first + kLookupFirst_Return;
