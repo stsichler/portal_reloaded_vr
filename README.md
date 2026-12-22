@@ -26,7 +26,7 @@ This game contains flashing lights and fast motion sequences.
 * Co-op: ping where the gun points, your partner's view
 
 ## Known issues
-* Co-op is only tested as the host, with the mod on the host only. In co-op the robots have no arms.
+* Co-op is only tested as the host, with the mod on the host only.
 
 Tested with Oculus Touch controllers (Quest 2). The bindings for Index and Vive Cosmos controllers are untested.
 

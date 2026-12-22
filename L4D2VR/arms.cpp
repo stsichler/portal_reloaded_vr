@@ -11,13 +11,30 @@
 namespace
 {
     // studiohdr_t (version 49): checksum, name, bone count and offset of the bones; mstudiobone_t:
-    // 0xD8 bytes, +0 offset of its name (from the bone), +4 parent.
+    // 0xD8 bytes, +0 offset of its name (from the bone), +4 parent, +0x60 the inverse of its bind
+    // pose (matrix3x4_t), +0xA4 kind and +0xA8 offset (from the bone) of its rule, if the game computes
+    // it. mstudioattachment_t: 0x5C bytes, +8 bone, +0xC place in it (matrix3x4_t).
     constexpr int kStudio_Checksum = 0x08;
     constexpr int kStudio_Name = 0x0C; // char[64]
     constexpr int kStudio_BoneCount = 0x9C;
     constexpr int kStudio_BoneIndex = 0xA0;
     constexpr int kBone_Size = 0xD8;
     constexpr int kBone_Parent = 4;
+    constexpr int kBone_PoseToBone = 0x60;
+    constexpr int kBone_ProcType = 0xA4;
+    constexpr int kBone_ProcIndex = 0xA8;
+    constexpr int kStudio_AttachmentCount = 0xF0;
+    constexpr int kStudio_AttachmentIndex = 0xF4;
+    constexpr int kAttachment_Size = 0x5C;
+    constexpr int kAttachment_Bone = 8;
+    constexpr int kAttachment_Local = 0xC;
+    // The rule "aim at an attachment" (the robots' pistons), mstudioaimatbone_t: +0 parent, +4
+    // attachment, +8 the bone's axis that points there, +0x14 its axis up, +0x20 place in the parent.
+    constexpr int kProc_AimAtAttachment = 4;
+    constexpr int kAimAt_Attachment = 4;
+    constexpr int kAimAt_Aim = 8;
+    constexpr int kAimAt_Up = 0x14;
+    constexpr int kAimAt_Base = 0x20;
 
     // Body measures in meters, estimated for an adult. The head turns around a joint behind and
     // below the eyes (HMD), on a neck that bends half as far as the head tilts: looking down, the
@@ -31,10 +48,6 @@ namespace
     constexpr float kShoulderHalfWidth = 0.17f;
     constexpr float kMaxStretch = 1.6f; // of the arm, to reach the hand
 
-    // The player model's arms are short and thin for the player (Stefan: "almost starved"): scaled.
-    constexpr float kArmLength = 1.2f;
-    constexpr float kArmThickness = 1.25f;
-    constexpr float kHandSize = 1.2f;
     // The body height (cm) all the above is for: Stefan's, who set them. Other heights scale them
     // all, the hands around the grip, so the controllers stay where they are in them.
     constexpr float kMeasuresBodyHeight = 182.0f;
@@ -43,8 +56,47 @@ namespace
     // shoulder joint; Hidden: shrunk into the eyes, where it can't be seen.
     enum class Part : uint8_t { Hidden, Shoulder, Upper, Fore, Hand };
 
+    struct Mat3
+    {
+        Vector c[3]; // columns
+        Vector operator*(const Vector &v) const { return c[0] * v.x + c[1] * v.y + c[2] * v.z; }
+    };
+
+    // What differs between the player models.
+    struct Model
+    {
+        const char *bones[2][4]; // right, left: clavicle, upper arm, forearm, wrist
+        float length, thickness, hand; // scales of the arm and the hand
+        bool rigid; // the forearm is one stiff part: only a joint at the wrist turns with the hand
+        // The right wrist in the frame of the hand (forward, left, up), at the gun's grip.
+        Vector gripPosition, gripAxes[3];
+    };
+
+    const Model kModels[] = {
+        // Single player. Its arms are short and thin for the player (Stefan: "almost starved"):
+        // scaled. The grip is how the game's animation holds the gun, measured over 10 s of its idle
+        // sway with the body facing the aim (2026-11-25). The measurement had the hand turned 10.3
+        // degrees outward around up (Stefan: "about 10 degrees too far apart"): without that. Fixed,
+        // as the measurement differed at every start.
+        { { { "clavicle_R", "bicep_R", "elbow_R", "wrist_R" }, { "clavicle_L", "bicep_L", "elbow_L", "wrist_L" } },
+          1.2f, 1.25f, 1.2f, false,
+          { -0.187067f, 0.125073f, 1.50971f }, { { -0.9908f, 0.0f, 0.1354f }, { -0.0031f, -0.9997f, -0.0230f }, { 0.1354f, -0.0232f, 0.9905f } } },
+        // Coop. The robots' arms (37 and 39 units) are longer than the player's, scaled to the length
+        // of those above. All models hold the gun by its bone weapon_bone: the grips are the one
+        // above, by where the wrist is to that bone in each model's portalgun_standing_idle.
+        // Atlas (ballbot, blue). It has no clavicle: the plate over the shoulder.
+        { { { "R_clavPlate_joint", "bicep_R", "elbow_R", "wrist_R" }, { "L_clavPlate_joint", "bicep_L", "elbow_L", "wrist_L" } },
+          0.68f, 0.68f, 1.0f, true,
+          { 1.17392f, 0.08949f, -0.46776f }, { { -0.93936f, -0.34275f, -0.01313f }, { 0.33832f, -0.91931f, -0.20089f }, { 0.05684f, -0.19315f, 0.97944f } } },
+        // P-body (eggbot, orange)
+        { { { "clavicle_A_R", "bicep_A_R", "elbow_A_R", "wrist_A_R" }, { "clavicle_A_L", "bicep_A_L", "elbow_A_L", "wrist_A_L" } },
+          0.64f, 0.64f, 1.0f, true,
+          { -2.09502f, -0.88315f, 0.31185f }, { { -0.97425f, -0.20903f, -0.08464f }, { 0.20794f, -0.97788f, 0.02298f }, { -0.08755f, 0.00481f, 0.99613f } } },
+    };
+
     struct Skeleton
     {
+        const Model *model = nullptr;
         const void *studioHdr = nullptr;
         int checksum = 0, count = 0; // to tell another model loaded at the same address
         bool valid = false;
@@ -52,7 +104,17 @@ namespace
         int weapon = -1;
         std::vector<Part> part;
         std::vector<uint8_t> side;
-        std::vector<int> mirrorOf; // of a bone of the left arm: its counterpart on the right, or -1
+        // Of a bone of the left arm: its counterpart on the right, or -1, and its axes seen from the
+        // mirrored ones of that (Minus() where they are just turned around).
+        std::vector<int> mirrorOf;
+        std::vector<Mat3> mirrorAxes;
+        // A piston: its bone points at a place in another one.
+        struct Piston
+        {
+            int bone, parent, target;
+            Vector aim, up, base, targetBase;
+        };
+        std::vector<Piston> pistons;
         std::vector<int> hand[2]; // the wrist and the bones hanging on it
         struct Tip
         {
@@ -68,20 +130,6 @@ namespace
     const Skeleton *g_Skeleton = nullptr;
     std::set<std::string> g_LoggedModels; // each model's message only once
 
-    // The player model's right wrist in the frame of the hand (forward, left, up), at the gun's grip: how the
-    // game's animation holds the gun, measured over 10 s of its idle sway with the body facing the
-    // aim (2026-11-25). The measurement had the hand turned 10.3 degrees outward around up
-    // (Stefan: "about 10 degrees too far apart"): without that. Fixed, as the measurement differed
-    // at every start.
-    const Vector kGripPosition(-0.187067f, 0.125073f, 1.50971f);
-    const Vector kGripAxes[3] = { { -0.9908f, 0.0f, 0.1354f }, { -0.0031f, -0.9997f, -0.0230f }, { 0.1354f, -0.0232f, 0.9905f } };
-
-    struct Mat3
-    {
-        Vector c[3]; // columns
-        Vector operator*(const Vector &v) const { return c[0] * v.x + c[1] * v.y + c[2] * v.z; }
-    };
-
     Mat3 operator*(const Mat3 &a, const Mat3 &b) { return { a * b.c[0], a * b.c[1], a * b.c[2] }; }
 
     Mat3 Transposed(const Mat3 &m)
@@ -90,6 +138,7 @@ namespace
     }
 
     Mat3 Identity() { return { Vector(1, 0, 0), Vector(0, 1, 0), Vector(0, 0, 1) }; }
+    Mat3 Minus() { return { Vector(-1, 0, 0), Vector(0, -1, 0), Vector(0, 0, -1) }; }
 
     Vector Unit(const Vector &v)
     {
@@ -164,6 +213,105 @@ namespace
         return hdr + *reinterpret_cast<const int *>(hdr + kStudio_BoneIndex) + index * kBone_Size;
     }
 
+    int Parent(const uint8_t *hdr, int index) { return *reinterpret_cast<const int *>(Bone(hdr, index) + kBone_Parent); }
+
+    // The bone in the model's bind pose.
+    void BindPose(const uint8_t *hdr, int index, Mat3 &axes, Vector &position)
+    {
+        const matrix3x4_t &poseToBone = *reinterpret_cast<const matrix3x4_t *>(Bone(hdr, index) + kBone_PoseToBone);
+        axes = Transposed(Rotation(poseToBone));
+        position = -(axes * Column(poseToBone, 3));
+    }
+
+    // The counterparts of the left arm's bones on the right, by the bind pose: the models are the same
+    // on both sides there (measured), but not the bones' names and axes. Those of the same name
+    // first; several bones can be in one place.
+    int FindMirrors(const uint8_t *hdr, Skeleton &skeleton)
+    {
+        const int count = skeleton.count;
+        skeleton.mirrorOf.assign(count, -1);
+        skeleton.mirrorAxes.assign(count, Minus());
+        std::vector<Mat3> axes(count);
+        std::vector<Vector> positions(count);
+        for (int i = 0; i < count; ++i)
+            BindPose(hdr, i, axes[i], positions[i]);
+        const Vector right = positions[skeleton.bicep[0]], left = positions[skeleton.bicep[1]];
+        const Vector normal = Unit(left - right), center = (left + right) * 0.5f;
+        const auto mirror = [&normal](const Vector &v) { return v - normal * (2 * DotProduct(v, normal)); };
+
+        std::vector<bool> used(count, false);
+        const auto name = [&](int i) { return std::string(reinterpret_cast<const char *>(Bone(hdr, i) + *reinterpret_cast<const int *>(Bone(hdr, i)))); };
+        const auto fits = [&](int l, int r) { return !used[r] && skeleton.side[r] == 0 && skeleton.part[r] == skeleton.part[l]; };
+        const auto distance = [&](int l, int r) { return VectorLength(center + mirror(positions[r] - center) - positions[l]); };
+        int mirrored = 0;
+        for (const bool byName : { true, false })
+        {
+            for (int l = 0; l < count; ++l)
+            {
+                if (skeleton.part[l] == Part::Hidden || skeleton.side[l] != 1 || skeleton.mirrorOf[l] >= 0)
+                    continue;
+                int best = -1;
+                // Left bones are mostly named like the right ones with L for R: bicep_L,
+                // lowArmL_twist0_0, LupperArmTwistJNT, LscapAJNT.
+                std::string wanted = name(l);
+                if (wanted.size() > 2 && wanted.compare(wanted.size() - 2, 2, "_L") == 0)
+                    wanted[wanted.size() - 1] = 'R';
+                else if (wanted.compare(0, 6, "lowArm") == 0 && wanted.size() > 6 && wanted[6] == 'L')
+                    wanted[6] = 'R';
+                else if (!wanted.empty() && wanted[0] == 'L')
+                    wanted[0] = 'R';
+                for (int r = 0; r < count; ++r)
+                {
+                    if (!fits(l, r) || (byName ? name(r) != wanted : distance(l, r) > 1.0f || (best >= 0 && distance(l, r) >= distance(l, best))))
+                        continue;
+                    best = r;
+                }
+                if (best < 0)
+                    continue;
+                used[best] = true;
+                skeleton.mirrorOf[l] = best;
+                ++mirrored;
+                const Mat3 image = { mirror(axes[best].c[0]), mirror(axes[best].c[1]), mirror(axes[best].c[2]) };
+                const Mat3 relation = Transposed(image) * axes[l];
+                // Small differences are the modeller's, not another convention.
+                const float turned = relation.c[0].x + relation.c[1].y + relation.c[2].z;
+                if (turned > -2.9f)
+                    skeleton.mirrorAxes[l] = relation;
+            }
+        }
+        return mirrored;
+    }
+
+    // The pistons between two parts of the arm that is drawn; those to the hidden shoulder hide in it.
+    void FindPistons(const uint8_t *hdr, Skeleton &skeleton)
+    {
+        const auto visible = [&](int i) { return i >= 0 && i < skeleton.count && skeleton.part[i] != Part::Hidden && skeleton.part[i] != Part::Shoulder; };
+        const int attachments = *reinterpret_cast<const int *>(hdr + kStudio_AttachmentCount);
+        for (int i = 0; i < skeleton.count; ++i)
+        {
+            const uint8_t *bone = Bone(hdr, i);
+            if (!visible(i) || *reinterpret_cast<const int *>(bone + kBone_ProcType) != kProc_AimAtAttachment)
+                continue;
+            const uint8_t *rule = bone + *reinterpret_cast<const int *>(bone + kBone_ProcIndex);
+            const int index = *reinterpret_cast<const int *>(rule + kAimAt_Attachment);
+            if (index < 0 || index >= attachments)
+                continue;
+            const uint8_t *attachment = hdr + *reinterpret_cast<const int *>(hdr + kStudio_AttachmentIndex) + index * kAttachment_Size;
+            Skeleton::Piston piston;
+            piston.bone = i;
+            piston.parent = *reinterpret_cast<const int *>(rule);
+            piston.target = *reinterpret_cast<const int *>(attachment + kAttachment_Bone);
+            piston.aim = *reinterpret_cast<const Vector *>(rule + kAimAt_Aim);
+            piston.up = *reinterpret_cast<const Vector *>(rule + kAimAt_Up);
+            piston.base = *reinterpret_cast<const Vector *>(rule + kAimAt_Base);
+            piston.targetBase = Column(*reinterpret_cast<const matrix3x4_t *>(attachment + kAttachment_Local), 3);
+            if (visible(piston.parent) && visible(piston.target))
+                skeleton.pistons.push_back(piston);
+            else
+                skeleton.part[i] = Part::Shoulder;
+        }
+    }
+
     // The model's skeleton, read once and kept.
     const Skeleton &Load(const void *studioHdr)
     {
@@ -196,24 +344,30 @@ namespace
             }
             return -1;
         };
-        const char *names[2][4] = { { "clavicle_R", "bicep_R", "elbow_R", "wrist_R" }, { "clavicle_L", "bicep_L", "elbow_L", "wrist_L" } };
         int clavicle[2];
-        for (int s = 0; s < 2; ++s)
+        for (const Model &candidate : kModels)
         {
-            clavicle[s] = find(names[s][0]);
-            skeleton.bicep[s] = find(names[s][1]);
-            skeleton.elbow[s] = find(names[s][2]);
-            skeleton.wrist[s] = find(names[s][3]);
+            bool complete = true;
+            for (int s = 0; s < 2; ++s)
+            {
+                clavicle[s] = find(candidate.bones[s][0]);
+                skeleton.bicep[s] = find(candidate.bones[s][1]);
+                skeleton.elbow[s] = find(candidate.bones[s][2]);
+                skeleton.wrist[s] = find(candidate.bones[s][3]);
+                complete = complete && clavicle[s] >= 0 && skeleton.bicep[s] >= 0 && skeleton.elbow[s] >= 0 && skeleton.wrist[s] >= 0;
+            }
+            if (complete)
+            {
+                skeleton.model = &candidate;
+                break;
+            }
         }
         const int weapon = skeleton.weapon = find("weapon_bone");
-        for (int s = 0; s < 2; ++s)
+        if (!skeleton.model || weapon < 0)
         {
-            if (clavicle[s] < 0 || skeleton.bicep[s] < 0 || skeleton.elbow[s] < 0 || skeleton.wrist[s] < 0 || weapon < 0)
-            {
-                if (log)
-                    std::cout << "[Arms] " << model << " has no arm bones as needed (" << count << " bones), no arms\n";
-                return skeleton;
-            }
+            if (log)
+                std::cout << "[Arms] " << model << " has no arm bones as needed (" << count << " bones), no arms\n";
+            return skeleton;
         }
 
         // A bone moves with the nearest of these it hangs on. The weapon bone carries the
@@ -224,7 +378,7 @@ namespace
         {
             if (i == weapon)
                 continue;
-            for (int j = i; j >= 0; j = *reinterpret_cast<const int *>(Bone(hdr, j) + kBone_Parent))
+            for (int j = i; j >= 0; j = Parent(hdr, j))
             {
                 int s = 0;
                 Part part = Part::Hidden;
@@ -247,29 +401,8 @@ namespace
                 }
             }
         }
-        // Left bones are named like the right ones with L for R: bicep_L, lowArmL_twist0_0,
-        // LupperArmTwistJNT, LscapAJNT.
-        skeleton.mirrorOf.assign(count, -1);
-        int mirrored = 0;
-        for (int i = 0; i < count; ++i)
-        {
-            if (skeleton.part[i] == Part::Hidden || skeleton.side[i] != 1)
-                continue;
-            const uint8_t *bone = Bone(hdr, i);
-            std::string name = reinterpret_cast<const char *>(bone + *reinterpret_cast<const int *>(bone));
-            if (name.size() > 2 && name.compare(name.size() - 2, 2, "_L") == 0)
-                name[name.size() - 1] = 'R';
-            else if (name.compare(0, 6, "lowArm") == 0 && name.size() > 6 && name[6] == 'L')
-                name[6] = 'R';
-            else if (!name.empty() && name[0] == 'L')
-                name[0] = 'R';
-            const int partner = find(name.c_str());
-            if (partner >= 0 && skeleton.part[partner] == skeleton.part[i] && skeleton.side[partner] == 0)
-            {
-                skeleton.mirrorOf[i] = partner;
-                ++mirrored;
-            }
-        }
+        const int mirrored = FindMirrors(hdr, skeleton);
+        FindPistons(hdr, skeleton);
         for (int s = 0; s < 2; ++s)
         {
             skeleton.hand[s].clear();
@@ -277,19 +410,19 @@ namespace
         }
         for (int i = 0; i < count; ++i)
         {
-            if (skeleton.part[i] != Part::Hand)
+            if (skeleton.part[i] != Part::Hand || *reinterpret_cast<const int *>(Bone(hdr, i) + kBone_ProcType) == kProc_AimAtAttachment)
                 continue;
             skeleton.hand[skeleton.side[i]].push_back(i);
             bool leaf = i != skeleton.wrist[skeleton.side[i]];
             for (int j = 0; j < count && leaf; ++j)
-                leaf = *reinterpret_cast<const int *>(Bone(hdr, j) + kBone_Parent) != i;
+                leaf = Parent(hdr, j) != i;
             if (leaf)
-                skeleton.tips[skeleton.side[i]].push_back({ i, *reinterpret_cast<const int *>(Bone(hdr, i) + kBone_Parent) });
+                skeleton.tips[skeleton.side[i]].push_back({ i, Parent(hdr, i) });
         }
         skeleton.valid = true;
         if (log)
             std::cout << "[Arms] " << model << ": arm bones found (" << count << " bones, " << mirrored << " on the left with a counterpart, "
-                      << skeleton.hand[0].size() << " in the right hand, " << skeleton.tips[0].size() << " fingertips)\n";
+                      << skeleton.hand[0].size() << " in the right hand, " << skeleton.tips[0].size() << " fingertips, " << skeleton.pistons.size() << " pistons)\n";
         return skeleton;
     }
 
@@ -313,8 +446,8 @@ namespace
     ArmPose SolveArm(const matrix3x4_t *bones, int s, const Vector &shoulder, const Mat3 &wristAxes, Vector wrist,
                      const Vector &forward, const Vector &outward, const Vector &up, float body)
     {
-        const float length = kArmLength * body, thickness = kArmThickness * body;
         const Skeleton &skeleton = *g_Skeleton;
+        const float length = skeleton.model->length * body, thickness = skeleton.model->thickness * body;
         ArmPose pose;
         const matrix3x4_t &wristBefore = bones[skeleton.wrist[s]];
         const Vector s0 = Column(bones[skeleton.bicep[s]], 3), e0 = Column(bones[skeleton.elbow[s]], 3), w0 = Column(wristBefore, 3);
@@ -395,8 +528,7 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
     // The left arm as the mirror image of the right one, which holds the gun, across the aim's
     // vertical plane: so the left hand holds its controller as the right one holds the gun, and
     // the left forearm's twist starts from there (the animation's left hand holds the gun from
-    // below, half a turn away). Positions mirrored; axes mirrored and turned around, as in the
-    // model's bind pose.
+    // below, half a turn away). Positions mirrored; axes mirrored, then as in the model's bind pose.
     {
         const Vector normal = input.aim.left;
         const Vector center = (Column(bones[skeleton.bicep[0]], 3) + Column(bones[skeleton.bicep[1]], 3)) * 0.5f;
@@ -407,8 +539,8 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
             if (partner < 0)
                 continue;
             const matrix3x4_t &right = bones[partner];
-            const Mat3 axes = { -mirror(Column(right, 0)), -mirror(Column(right, 1)), -mirror(Column(right, 2)) };
-            Set(bones[i], axes, center + mirror(Column(right, 3) - center));
+            const Mat3 image = { mirror(Column(right, 0)), mirror(Column(right, 1)), mirror(Column(right, 2)) };
+            Set(bones[i], image * skeleton.mirrorAxes[i], center + mirror(Column(right, 3) - center));
         }
     }
 
@@ -416,19 +548,16 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
     const Vector forward(std::cos(yaw), std::sin(yaw), 0), left(-std::sin(yaw), std::cos(yaw), 0), up(0, 0, 1);
     const float meter = input.unitsPerMeter;
     const float body = std::clamp(input.bodyHeight / kMeasuresBodyHeight, 0.5f, 2.0f);
-    const float handSize = kHandSize * body;
+    const Model &model = *skeleton.model;
+    const float handSize = model.hand * body;
 
-    // The grip of the right wrist, and its mirror image for the left one: positions
-    // mirrored in the hand's frame (left to right), and the left bones' axes are those of the
-    // right ones mirrored and turned around (as in the model's bind pose).
-    static const Mat3 grip = []
-    {
-        Vector axes[3] = { kGripAxes[0], kGripAxes[1], kGripAxes[2] };
-        Orthonormalize(axes);
-        return Mat3{ axes[0], axes[1], axes[2] };
-    }();
+    // The grip of the right wrist, and its mirror image for the left one: mirrored in the hand's
+    // frame (left to right), the axes as in the model's bind pose.
+    Vector gripAxes[3] = { model.gripAxes[0], model.gripAxes[1], model.gripAxes[2] };
+    Orthonormalize(gripAxes);
+    const Mat3 grip = { gripAxes[0], gripAxes[1], gripAxes[2] };
     const auto mirror = [](const Vector &v) { return Vector(v.x, -v.y, v.z); };
-    const Mat3 gripLeft = { -mirror(grip.c[0]), -mirror(grip.c[1]), -mirror(grip.c[2]) };
+    const Mat3 gripLeft = Mat3{ mirror(grip.c[0]), mirror(grip.c[1]), mirror(grip.c[2]) } * skeleton.mirrorAxes[skeleton.wrist[1]];
 
     // The base of the neck, from the head's pose: the neck points halfway between straight up and
     // the head's up.
@@ -445,7 +574,7 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
         const Mat3 handAxes = Axes(hand);
         const Mat3 wristAxes = handAxes * (s == 0 ? grip : gripLeft);
         // The grip stays at the controller: the wrist moves away from it as the hand grows.
-        const Vector wrist = hand.origin + handAxes * ((s == 0 ? kGripPosition : mirror(kGripPosition)) * body);
+        const Vector wrist = hand.origin + handAxes * ((s == 0 ? model.gripPosition : mirror(model.gripPosition)) * body);
         const Vector outward = s == 0 ? -left : left;
         const Vector shoulder = neck - up * (kShoulderBelowNeck * bodyMeter) + forward * (kShoulderBeforeNeck * bodyMeter) + outward * (kShoulderHalfWidth * bodyMeter);
         poses[s] = SolveArm(bones, s, shoulder, wristAxes, wrist, forward, outward, up, body);
@@ -473,7 +602,9 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
         {
             // The twist bones take a share of the wrist's turn, the more the closer to it.
             Move(bone, pose.fore, pose.elbowBefore, pose.elbow);
-            const float share = std::clamp(DotProduct(Column(bone, 3) - pose.elbow, pose.foreDirection) / pose.foreLength, 0.0f, 1.0f);
+            float share = std::clamp(DotProduct(Column(bone, 3) - pose.elbow, pose.foreDirection) / pose.foreLength, 0.0f, 1.0f);
+            if (model.rigid)
+                share = share > 0.9f ? 1.0f : 0.0f;
             if (static_cast<int>(i) != skeleton.elbow[skeleton.side[i]])
                 Move(bone, RotationAround(pose.foreDirection, pose.twist * share), pose.elbow, pose.elbow);
             break;
@@ -488,6 +619,21 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
             break;
         }
         }
+    }
+
+    // The pistons' two halves point at each other again, as the game does it for its own pose.
+    for (const auto &piston : skeleton.pistons)
+    {
+        const matrix3x4_t &parent = bones[piston.parent], &target = bones[piston.target];
+        const Vector position = Column(parent, 3) + Rotation(parent) * piston.base;
+        const Vector direction = Unit(Column(target, 3) + Rotation(target) * piston.targetBase - position);
+        Vector to[3] = { direction, Rotation(parent) * piston.up, Vector() }, from[3] = { piston.aim, piston.up, Vector() };
+        if (VectorLength(CrossProduct(to[0], to[1])) < 1e-3f)
+            continue;
+        Orthonormalize(to);
+        Orthonormalize(from);
+        const float size = skeleton.part[piston.bone] == Part::Hand ? handSize : model.thickness * body;
+        Set(bones[piston.bone], Scaled(Mat3{ to[0], to[1], to[2] } * Transposed(Mat3{ from[0], from[1], from[2] }), size), position);
     }
 
     static bool logged = false;

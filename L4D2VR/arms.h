@@ -4,7 +4,7 @@
 
 // The bones of the player's own arms in VR (drawn by player_arms.cpp): the arms reach from shoulders
 // below the head to the controllers, everything else is hidden. Taken over from Portal: Revolution
-// VR (213c027) unchanged.
+// VR (213c027); the coop robots (Atlas, P-body) added.
 namespace Arms
 {
     // A frame in the world: origin and axes (forward, left, up).
@@ -28,8 +28,7 @@ namespace Arms
     };
 
     // bones: the player's bone matrices (world), as many as studioHdr (studiohdr_t) has.
-    // Returns false if the model doesn't have the arm bones needed (player.mdl has them, the coop
-    // robots don't).
+    // Returns false if the model doesn't have the arm bones needed.
     bool Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input);
 
     // False if the last model given to Apply doesn't have the arm bones needed.
