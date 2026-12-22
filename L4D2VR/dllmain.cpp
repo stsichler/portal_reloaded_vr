@@ -6,6 +6,7 @@
 #include "game.h"
 #include "hooks.h"
 #include "vr.h"
+#include "video.h"
 #include "sdk.h"
 #include "log.h"
 #include <fstream>
@@ -210,6 +211,7 @@ DWORD WINAPI InitL4D2VR(HMODULE hModule)
               << (VerboseLog() ? "on" : "off (launch option -l4d2vr_verbose)") << "\n" << g_LaunchOptionsLog;
 
     g_Game = new Game();
+    Video::ModReady();
 
     return 0;
 }

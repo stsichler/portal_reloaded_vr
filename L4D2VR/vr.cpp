@@ -260,9 +260,10 @@ void VR::Update()
 {
     if (!m_IsInitialized || !m_Game->m_Initialized)
         return;
-    // The first frame was drawn before dxvk stretched the menu (SetViewport needs g_Game): it would be
-    // small in the upper left corner. The startup overlay stays until the next one.
-    static bool firstFrame = true;
+    // Unless the game has waited for the mod (Video::StartupFrame), the first frame was drawn before
+    // dxvk stretched the menu (SetViewport needs g_Game): it would be small in the upper left corner.
+    // The startup overlay stays until the next one.
+    static bool firstFrame = !Video::WaitedForMod();
     if (firstFrame)
     {
         firstFrame = false;

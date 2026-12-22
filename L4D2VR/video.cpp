@@ -48,6 +48,9 @@ namespace
     IDirect3DSurface9 *g_Black = nullptr;
     SharedTextureHolder g_BlackTexture{}, g_BackBuffer{};
 
+    const HANDLE g_ModReady = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    bool g_WaitedForMod = false; // game's thread only
+
     // The menu's size and place (VR::RepositionOverlays): 1.5 m high, 3 m ahead, 0.25 m low.
     constexpr float kOverlayHeight = 1.5f, kOverlayDistance = 3.0f, kOverlayBelowHead = 0.25f;
 
@@ -139,7 +142,7 @@ bool Video::Visible()
     return painted && GetTickCount64() - painted < kVisibleMs;
 }
 
-void Video::StartupFrame(IDirect3DDevice9 *device)
+static void ShowStartupFrame(IDirect3DDevice9 *device)
 {
     std::lock_guard<std::mutex> lock(g_StartupMutex);
     if (g_StartupEnded || !g_D3DVR9 || !vr::VROverlay() || !vr::VRCompositor() || !vr::VRSystem())
@@ -173,7 +176,9 @@ void Video::StartupFrame(IDirect3DDevice9 *device)
     const vr::VRTextureBounds_t bounds = { 0, 0, (std::min)(1.0f, (float)width / g_BackBuffer.m_VulkanData.m_nWidth),
         (std::min)(1.0f, (float)height / g_BackBuffer.m_VulkanData.m_nHeight) };
     vr::VROverlay()->SetOverlayTextureBounds(g_StartupOverlay, &bounds);
-    vr::VROverlay()->SetOverlayWidthInMeters(g_StartupOverlay, kOverlayHeight * width / height);
+    // As wide as the menu overlay shows the same picture, which it has stretched to the back buffer.
+    const float stretch = (float)g_BackBuffer.m_VulkanData.m_nHeight / g_BackBuffer.m_VulkanData.m_nWidth;
+    vr::VROverlay()->SetOverlayWidthInMeters(g_StartupOverlay, kOverlayHeight * stretch * width / height);
     if (!g_StartupPlaced)
         g_StartupPlaced = PlaceStartupOverlay();
 
@@ -187,6 +192,40 @@ void Video::StartupFrame(IDirect3DDevice9 *device)
     vr::VRCompositor()->Submit(vr::Eye_Right, &g_BlackTexture.m_VRTexture, nullptr, vr::Submit_Default);
     g_D3DVR9->EndSubmit(black, 1, TRUE);
     vr::VROverlay()->ShowOverlay(g_StartupOverlay);
+}
+
+// The menu's first frames must not be drawn before g_Game is ready: only then dxvk stretches them to
+// the whole back buffer (SetViewport), and the game's wipe from the video to the menu, which takes its
+// pictures from the whole back buffer, would be small in the upper left corner. Once these DLLs are
+// loaded, Game::Game needs nothing more from the game's thread.
+static void WaitForMod()
+{
+    static bool done = false;
+    if (done)
+        return;
+    for (const char *dll : { "client.dll", "engine.dll", "materialsystem.dll", "server.dll", "vgui2.dll" })
+        if (!GetModuleHandleA(dll))
+            return;
+    done = true;
+    const ULONGLONG start = GetTickCount64();
+    g_WaitedForMod = WaitForSingleObject(g_ModReady, 5000) == WAIT_OBJECT_0;
+    std::cout << "[Video] startup: mod " << (g_WaitedForMod ? "" : "not ") << "ready after " << GetTickCount64() - start << " ms\n";
+}
+
+void Video::StartupFrame(IDirect3DDevice9 *device)
+{
+    ShowStartupFrame(device);
+    WaitForMod(); // without g_StartupMutex, VR::VR takes it
+}
+
+void Video::ModReady()
+{
+    SetEvent(g_ModReady);
+}
+
+bool Video::WaitedForMod()
+{
+    return g_WaitedForMod;
 }
 
 std::unique_lock<std::mutex> Video::LockStartup()
