@@ -191,6 +191,13 @@ ukrainian.ConfigReplace=Замінити типовими налаштуванн
 Type: files; Name: "{app}\Uninstall_Portal_Reloaded_VR_Mod.cmd"
 ; Older ZIPs could have it; it doesn't fit the new d3d9.dll.
 Type: files; Name: "{app}\bin\d3d9.pdb"
+; Older versions had their own model of the gun there. Only its files.
+Type: files; Name: "{app}\portal2_dlc3\pak01_dir.vpk"
+Type: files; Name: "{app}\portal2_dlc3\UpdateSoundCache.cmd"
+Type: files; Name: "{app}\portal2_dlc3\maps\soundcache\_master.cache"
+Type: dirifempty; Name: "{app}\portal2_dlc3\maps\soundcache"
+Type: dirifempty; Name: "{app}\portal2_dlc3\maps"
+Type: dirifempty; Name: "{app}\portal2_dlc3"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "\Uninstall_Portal_Reloaded_VR_Mod.cmd"; Flags: recursesubdirs ignoreversion

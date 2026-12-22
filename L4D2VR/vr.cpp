@@ -1262,7 +1262,7 @@ Vector VR::GetAimStart(Vector eyePosition)
 
 Vector VR::GetMuzzle(Vector eyePosition)
 {
-    // Attachment "muzzle" of v_portalgun.mdl in portal2_dlc3 (Gistix' VR model), idle and firing,
+    // Attachment "muzzle" of v_portalgun.mdl, held as in gun_hold.cpp,
     // model coordinates (x forward, y left, z up). It's on the barrel's axis (within 0.1 units), but
     // doesn't point along it (UpdateTracking). Measured with dev-notes/portal_reloaded_vr/tools
     // (gun_axis.py, barrel_axis.py).

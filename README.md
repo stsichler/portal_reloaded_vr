@@ -71,7 +71,7 @@ Change these on the VR tab or in `Portal Reloaded/VR/config.txt`, one after the 
 3. Leave `SnapTurning=true`: the view jumps when you turn. With `false` it turns smoothly, and `VignetteTurning` darkens the edges meanwhile.
 
 ## Problems
-* No audio: run `UpdateSoundCache.cmd` in `Portal Reloaded/portal2_dlc3`.
+* No audio: delete the folder `Portal Reloaded/portal2_dlc3`, it is from an older version of the mod.
 * Game doesn't start in VR: start SteamVR first; switch off SteamVR's Desktop Game Theatre in Steam; [unblock](https://winaero.com/how-to-unblock-files-downloaded-from-internet-in-windows-10/) `bin/d3d9.dll` and `bin/openvr_api.dll`.
 * Stuttering: Steam settings > Shader Pre-Caching > allow background processing of Vulkan shaders.
 * Crashes: lower the video settings; disable add-ons and verify the game files.

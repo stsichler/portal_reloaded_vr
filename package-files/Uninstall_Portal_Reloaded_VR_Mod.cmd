@@ -15,7 +15,8 @@ del /Q ".\bin\d3d9.dll"
 del /Q ".\bin\d3d9.pdb"
 del /Q ".\bin\openvr_api.dll"
 RD /Q /S ".\VR"
-RD /Q /S ".\portal2_dlc3"
+rem From older versions of the mod
+if exist ".\portal2_dlc3" RD /Q /S ".\portal2_dlc3"
 del /Q ".\l4d2vr_debug.log" 2>nul
 echo Portal Reloaded VR Mod is uninstalled.
 pause

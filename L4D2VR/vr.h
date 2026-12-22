@@ -360,7 +360,7 @@ public:
 	// Where a hand grips, from its controller's position along its axes (forward, right, up), in
 	// units. The arms' hands are there (player_arms.cpp), the gun lies in the gun hand.
 	Vector HandGrip(bool rightHand) const;
-	// The gun's bone Base (its body) in v_portalgun.mdl of portal2_dlc3, "idle": forward, right, up.
+	// The gun's bone Base (its body) in v_portalgun.mdl, where gun_hold.cpp puts it: forward, right, up.
 	static inline const Vector kGunBaseInModel = { -0.27f, 0.15f, 0.0f };
 	Vector GetRecommendedViewmodelAbsPos(Vector eyePosition);
 	Vector GetAimStart(Vector eyePosition = {0, 0, 0});

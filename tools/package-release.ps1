@@ -10,14 +10,9 @@ the Portal Reloaded game folder, so players extract it there:
   VR\                                            L4D2VR\config.txt (as config.default.txt), manifest, capsule, SteamVRActionManifest\
   VR\licenses\                                   license texts of MinHook and OpenVR (both in d3d9.dll / bin\)
   Uninstall_Portal_Reloaded_VR_Mod.cmd           package-files\
-  portal2_dlc3\                                  -PrivateFiles (modded portal gun models + sound cache)
 
-Everything except portal2_dlc3\ is taken from the repository; the DLL must be built first
-(players get Release; Debug and RelWithDebInfo carry diagnostics). portal2_dlc3\ holds models derived from Valve's assets and is deliberately not in the
-public repository: it comes from a private folder (a checkout of the private repository) whose
-portal2_dlc3\ is copied into the ZIP root (pak01_dir.vpk, UpdateSoundCache.cmd,
-maps\soundcache\_master.cache); nothing else of that folder (.git, README) goes into the ZIP.
-Without it the portal gun is shown at the original model's position.
+Everything is taken from the repository; the DLL must be built first (players get Release; Debug and
+RelWithDebInfo carry diagnostics).
 *.cmd files and config.default.txt are converted to CRLF, whatever the checkout looks like.
 
 The setup (tools\installer.iss) installs the same files, without the .cmd. It needs Inno Setup 6.
@@ -31,11 +26,6 @@ Used in the ZIP name (default: git describe).
 .PARAMETER IncludePdb
 Also put bin\d3d9.pdb into the ZIP.
 
-.PARAMETER PrivateFiles
-Folder with the files that must not be in the public repository; its portal2_dlc3\ is copied into
-the ZIP root. Default: a folder portal_reloaded_vr_private next to the repository, if it exists.
-In GitHub CI this is a checkout of the private repository.
-
 .EXAMPLE
 tools\package-release.ps1 -Configuration Release -Version 0.2.0p1-reloaded.4
 #>
@@ -43,8 +33,7 @@ tools\package-release.ps1 -Configuration Release -Version 0.2.0p1-reloaded.4
 param(
     [ValidateSet('Release', 'RelWithDebInfo', 'Debug')][string]$Configuration = 'Release',
     [string]$Version = '',
-    [switch]$IncludePdb,
-    [string]$PrivateFiles = ''
+    [switch]$IncludePdb
 )
 
 $ErrorActionPreference = 'Stop'
@@ -88,18 +77,6 @@ Copy-Item (Join-Path $root 'thirdparty\minhook\LICENSE.txt') (Join-Path $license
 Copy-Item (Join-Path $root 'thirdparty\openvr\LICENSE') (Join-Path $licenses 'OpenVR-LICENSE.txt')
 
 Copy-Item -Recurse (Join-Path $root 'package-files\*') $stage
-
-if (-not $PrivateFiles) {
-    $default = Join-Path (Split-Path -Parent $root) 'portal_reloaded_vr_private'
-    if (Test-Path $default) { $PrivateFiles = $default }
-}
-if ($PrivateFiles) {
-    $dlc = Join-Path $PrivateFiles 'portal2_dlc3'
-    if (-not (Test-Path $dlc)) { throw "$dlc not found." }
-    Copy-Item -Recurse $dlc $stage
-} else {
-    Write-Warning 'No -PrivateFiles folder: the ZIP has no portal2_dlc3 (modded portal gun models).'
-}
 
 # cmd.exe breaks on LF-only scripts and players edit config.txt (made from config.default.txt) with Notepad
 Get-ChildItem $stage -Recurse -File | Where-Object { $_.Extension -eq '.cmd' -or $_.Name -eq 'config.default.txt' } | ForEach-Object {

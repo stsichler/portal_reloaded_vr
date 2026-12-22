@@ -1,14 +1,11 @@
 name: Release
 
 # Pushing a tag v* builds the Release configuration, packages PortalReloadedVR.zip and
-# PortalReloadedVR-Setup.exe (both including portal2_dlc3 from the private repository) and creates
-# a draft GitHub release for the tag.
+# PortalReloadedVR-Setup.exe and creates a draft GitHub release for the tag.
 # The release notes are the message of the annotated tag (--cleanup=verbatim, otherwise git drops
 # Markdown headings as comment lines):
 #   git tag -a v0.2.0p1-reloaded.4 --cleanup=verbatim -F release-notes.md
 #   git push origin v0.2.0p1-reloaded.4
-# Needs the secret PRIVATE_FILES_PAT: a fine-grained token with read access ("Contents: Read")
-# to stsichler/portal_reloaded_vr_private only.
 
 on:
   push:
@@ -37,12 +34,6 @@ jobs:
           git fetch --force origin "refs/tags/${{ github.ref_name }}:refs/tags/${{ github.ref_name }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/checkout@v7
-        with:
-          repository: stsichler/portal_reloaded_vr_private
-          token: ${{ secrets.PRIVATE_FILES_PAT }}
-          path: private
-
       - name: Apply dxvk patches
         shell: pwsh
         run: |
@@ -65,7 +56,7 @@ jobs:
         shell: pwsh
         run: |
           $version = '${{ github.ref_name }}' -replace '^v', ''
-          tools/package-release.ps1 -Configuration Release -Version $version -PrivateFiles private
+          tools/package-release.ps1 -Configuration Release -Version $version
           # Same names in every release: the README links to the latest one.
           Copy-Item "dist/PortalReloadedVR-$version.zip" dist/PortalReloadedVR.zip
           Copy-Item "dist/PortalReloadedVR-$version-Setup.exe" dist/PortalReloadedVR-Setup.exe
