@@ -32,6 +32,36 @@ namespace
         }
         return sections;
     }
+
+    // Whether the module's relocation table has the 4 bytes at address, so they hold a pointer. What
+    // follows a vtable can be text: "#POR" is an address in client.dll's code where Windows happens
+    // to load it to some places.
+    bool Relocated(const uint8_t *base, const void *address)
+    {
+        auto dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
+        auto nt = reinterpret_cast<const IMAGE_NT_HEADERS32 *>(base + dos->e_lfanew);
+        const IMAGE_DATA_DIRECTORY &directory = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+        if (!directory.VirtualAddress || !directory.Size)
+            return true; // no table: can't tell
+        const DWORD wanted = static_cast<DWORD>(static_cast<const uint8_t *>(address) - base);
+        const uint8_t *p = base + directory.VirtualAddress, *end = p + directory.Size;
+        while (p + sizeof(IMAGE_BASE_RELOCATION) <= end)
+        {
+            auto block = reinterpret_cast<const IMAGE_BASE_RELOCATION *>(p);
+            if (block->SizeOfBlock < sizeof(*block))
+                return false;
+            if (block->VirtualAddress == (wanted & ~0xFFFu))
+            {
+                auto entries = reinterpret_cast<const WORD *>(block + 1);
+                const size_t count = (block->SizeOfBlock - sizeof(*block)) / sizeof(WORD);
+                const WORD entry = static_cast<WORD>(IMAGE_REL_BASED_HIGHLOW << 12 | (wanted & 0xFFF));
+                if (std::find(entries, entries + count, entry) != entries + count)
+                    return true;
+            }
+            p += block->SizeOfBlock;
+        }
+        return false;
+    }
 }
 
 void **VTables::Find(const char *module, const char *className, uint32_t offset)
@@ -92,7 +122,8 @@ int VTables::Length(void *const *vtable, const char *module)
     for (;; ++length)
     {
         const auto entry = static_cast<const uint8_t *>(vtable[length]);
-        if (std::none_of(code.begin(), code.end(), [entry](const Section &section) { return entry >= section.begin && entry < section.end; }))
+        if (std::none_of(code.begin(), code.end(), [entry](const Section &section) { return entry >= section.begin && entry < section.end; })
+            || !Relocated(base, &vtable[length]))
             return length;
     }
 }
