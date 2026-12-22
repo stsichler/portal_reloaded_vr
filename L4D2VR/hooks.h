@@ -142,6 +142,9 @@ typedef void(__cdecl* tUTIL_Portal_AngleTransform)(const VMatrix& matThisToLinke
 typedef int(__thiscall* tEntindex)(void* thisptr);
 typedef void*(__thiscall* tGetOwner)(void* thisptr);
 typedef void* (__thiscall* tCWeaponPortalgun_FirePortal)(void* thisptr, bool bPortal2, Vector* pVector);
+typedef bool(__cdecl* tPingMenuTarget)(int slot, int mode);
+typedef void(__thiscall* tEyeVectors)(void* thisptr, Vector* forward, Vector* right, Vector* up);
+typedef Vector* (__thiscall* tPortalPlayerEyePosition)(void* thisptr, Vector* eyePos);
 
 class Hooks
 {
@@ -209,6 +212,10 @@ public:
 	static inline Hook<tPrecache> hkPrecache;
 	static inline Hook<tCHudCrosshair_ShouldDraw> hkCHudCrosshair_ShouldDraw;
 	static inline Hook<tCWeaponPortalgun_FirePortal> hkCWeaponPortalgun_FirePortal;
+	static inline Hook<tPingMenuTarget> hkPingMenuTarget;
+	static inline Hook<tEyeVectors> hkEyeVectors;
+	static inline Hook<tPortalPlayerEyePosition> hkPortalPlayerEyePosition;
+	static inline void* m_PingingPlayer = nullptr; // while it finds the ping's target: from the shot start along the gun
 
 	//Precache
 
@@ -292,6 +299,9 @@ public:
 	static bool __fastcall dCHudCrosshair_ShouldDraw(void* ecx, void* edx);
 
 	static void* __fastcall dCWeaponPortalgun_FirePortal(void* ecx, void* edx, bool bPortal2, Vector* pVector = 0);
+	static bool __cdecl dPingMenuTarget(int slot, int mode);
+	static void __fastcall dEyeVectors(void* ecx, void* edx, Vector* forward, Vector* right, Vector* up);
+	static Vector* __fastcall dPortalPlayerEyePosition(void* ecx, void* edx, Vector* eyePos);
 
 	static inline int m_PushHUDStep;
 	static inline bool m_PushedHud;

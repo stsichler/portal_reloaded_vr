@@ -131,6 +131,9 @@ Hooks::Hooks(Game *game)
 	hkWeapon_ShootPosition.enableHook();
 	hkTraceFirePortal.enableHook();
 	hkCWeaponPortalgun_FirePortal.enableHook();
+	hkPingMenuTarget.enableHook();
+	hkEyeVectors.enableHook();
+	hkPortalPlayerEyePosition.enableHook();
 
 	hkPlayerPortalled.enableHook();
 
@@ -225,6 +228,9 @@ int Hooks::initSourceHooks()
 	hkTraceFirePortal.createHook(TraceFirePortalAddr, &dTraceFirePortal);
 
 	hkCWeaponPortalgun_FirePortal.createHook((LPVOID)m_Game->m_Offsets->CWeaponPortalgun_FirePortal.address, &dCWeaponPortalgun_FirePortal);
+	hkPingMenuTarget.createHook((LPVOID)m_Game->m_Offsets->PingMenuTarget.address, &dPingMenuTarget);
+	hkEyeVectors.createHook((LPVOID)m_Game->m_Offsets->EyeVectorsClient.address, &dEyeVectors);
+	hkPortalPlayerEyePosition.createHook((LPVOID)m_Game->m_Offsets->PortalPlayerEyePositionClient.address, &dPortalPlayerEyePosition);
 
 	// Portalling
 	LPVOID PlayerPortalledAddr = (LPVOID)(m_Game->m_Offsets->PlayerPortalled.address);
@@ -852,6 +858,38 @@ void* Hooks::dCWeaponPortalgun_FirePortal(void* ecx, void* edx, bool bPortal2, V
 	if (!wasTrue)
 		m_VR->m_OverrideEyeAngles = false;
 
+	return result;
+}
+
+// The coop ping (the ping menu's target, which the client sends to the server) goes where the shot
+// would go: from the shot start along the gun, like the aim laser. Only during that call: elsewhere
+// (e.g. where the partner sees the player look) the eyes stay the eyes.
+bool __cdecl Hooks::dPingMenuTarget(int slot, int mode)
+{
+	if (m_VR->m_IsVREnabled)
+		m_PingingPlayer = m_Game->GetClientEntity(m_Game->m_EngineClient->GetLocalPlayer());
+	const bool result = hkPingMenuTarget.fOriginal(slot, mode);
+	m_PingingPlayer = nullptr;
+	return result;
+}
+
+void __fastcall Hooks::dEyeVectors(void* ecx, void* edx, Vector* forward, Vector* right, Vector* up)
+{
+	if (!m_PingingPlayer || ecx != m_PingingPlayer)
+		return hkEyeVectors.fOriginal(ecx, forward, right, up);
+	if (forward)
+		*forward = m_VR->m_RightControllerForward;
+	if (right)
+		*right = m_VR->m_RightControllerRight;
+	if (up)
+		*up = m_VR->m_RightControllerUp;
+}
+
+Vector* __fastcall Hooks::dPortalPlayerEyePosition(void* ecx, void* edx, Vector* eyePos)
+{
+	Vector* result = hkPortalPlayerEyePosition.fOriginal(ecx, eyePos);
+	if (m_PingingPlayer && ecx == m_PingingPlayer)
+		*result = m_VR->GetShotStart();
 	return result;
 }
 

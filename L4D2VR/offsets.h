@@ -173,6 +173,17 @@ public:
     Offset UpdateObjectVM = { "server.dll", 0x3C6610, "53 8B DC 83 EC 08 83 E4 F0 83 C4 04 55 8B 6B 04 89 6C 24 04 8B EC 81 EC ? ? ? ? 56 57 8B F9 8B 87 ? ? ? ? 83 F8" };
     Offset RotateObject = { "server.dll", 0x3C23C0, "55 8B EC 0F 57 C0 F3 0F 10 4D ? 81 EC ? ? ? ? 0F 2E C8 9F 57 8B F9 F6 C4 44 7A 12" };
     Offset EyeAngles = { "server.dll", 0x102C20, "55 8B EC 8B 81 ? ? ? ? 83 EC 60 56 57 8B 3D ? ? ? ? 83 F8 FF 74 1D" };
+    // Coop ping (+quick_ping, the ping menu's center): bool __cdecl (slot, mode) in client.dll finds
+    // the target of the ping menu from EyePosition ([159] +0x27c, below) along EyeVectors (below),
+    // CreatePingPointer is called in it (rva 0x3bcea4); +quick_ping's handler (rva 0x3bfad0, string
+    // "Ping the center option from the ping menu.") calls it with mode 0. The target goes to the
+    // server as "signify %s %d %.2f ..." (rva 0x3bf67a), which pings there without a trace of its own.
+    Offset PingMenuTarget = { "client.dll", 0x3BCB00, "53 8B DC 83 EC 08 83 E4 F0 83 C4 04 55 8B 6B 04 89 6C 24 04 8B EC 81 EC F8 02 00 00 56 57 68 03 01 00 00" };
+    // C_BaseEntity::EyeVectors(forward, right, up), thiscall, ret 0xc.
+    Offset EyeVectorsClient = { "client.dll", 0x4E390, "55 8B EC 56 8B F1 8B 8E 8C 16 00 00 83 F9 FF 74 56" };
+    // C_Portal_Player::EyePosition(Vector *out), vtable [159] (+0x27c) of C_Portal_Player (vtable rva
+    // 0x7b700c), ret 4.
+    Offset PortalPlayerEyePositionClient = { "client.dll", 0x2A53C0, "55 8B EC 83 EC 18 56 8B F1 8B 86 B8 1D 00 00" };
 
     // For Portal gun VFX (do we really need all three??)
     Offset MatrixBuildPerspectiveX = { "engine.dll", 0x271DB0, "55 8B EC 83 EC 08 F2 0F 10 45 ? F2 0F 59 05 ? ? ? ? F2 0F 11 45 F8 F2 0F 10 45 0C F2 0F 59 05 ? ? ? ? F2 0F 59 05 ? ? ? ? 66 0F 5A C0 E8 ? ? ? ? F2 0F 10 4D F8" };
