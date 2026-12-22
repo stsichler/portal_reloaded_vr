@@ -24,17 +24,18 @@ namespace Arms
         Frame aim; // the command's aim: the left arm mirrors the right one across it (origin unused)
         Frame gunHand; // where the gun's grip is, axes of the gun hand's controller
         Frame otherHand; // the mirror image of that for the other controller
-        bool gunInRightHand; // Chell's right arm holds the gun
+        bool gunInRightHand; // the model's right arm holds the gun
     };
 
     // bones: the player's bone matrices (world), as many as studioHdr (studiohdr_t) has.
-    // Returns false if the model doesn't have Chell's bones.
+    // Returns false if the model doesn't have the arm bones needed (player.mdl has them, the coop
+    // robots don't).
     bool Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input);
 
-    // False if the last model given to Apply doesn't have Chell's bones.
+    // False if the last model given to Apply doesn't have the arm bones needed.
     bool Usable();
 
-    // Points of Chell's hand (0 = right, 1 = left) in bones (count of them, as given to Apply):
-    // the wrist first, then the fingers' joints and tips; added to points. None without her bones.
+    // Points of the model's hand (0 = right, 1 = left) in bones (count of them, as given to Apply):
+    // the wrist first, then the fingers' joints and tips; added to points. None without its bones.
     void HandPoints(const matrix3x4_t *bones, size_t count, int side, std::vector<Vector> &points);
 }

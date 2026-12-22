@@ -31,7 +31,7 @@ namespace
     constexpr float kShoulderHalfWidth = 0.17f;
     constexpr float kMaxStretch = 1.6f; // of the arm, to reach the hand
 
-    // Chell's arms are short and thin for the player (Stefan: "almost starved"): scaled.
+    // The player model's arms are short and thin for the player (Stefan: "almost starved"): scaled.
     constexpr float kArmLength = 1.2f;
     constexpr float kArmThickness = 1.25f;
     constexpr float kHandSize = 1.2f;
@@ -68,7 +68,7 @@ namespace
     const Skeleton *g_Skeleton = nullptr;
     std::set<std::string> g_LoggedModels; // each model's message only once
 
-    // Chell's right wrist in the frame of the hand (forward, left, up), at the gun's grip: how the
+    // The player model's right wrist in the frame of the hand (forward, left, up), at the gun's grip: how the
     // game's animation holds the gun, measured over 10 s of its idle sway with the body facing the
     // aim (2026-11-25). The measurement had the hand turned 10.3 degrees outward around up
     // (Stefan: "about 10 degrees too far apart"): without that. Fixed, as the measurement differed
@@ -211,7 +211,7 @@ namespace
             if (clavicle[s] < 0 || skeleton.bicep[s] < 0 || skeleton.elbow[s] < 0 || skeleton.wrist[s] < 0 || weapon < 0)
             {
                 if (log)
-                    std::cout << "[Arms] " << model << " has no bones of Chell's arms (" << count << " bones), no arms\n";
+                    std::cout << "[Arms] " << model << " has no arm bones as needed (" << count << " bones), no arms\n";
                 return skeleton;
             }
         }
@@ -288,7 +288,7 @@ namespace
         }
         skeleton.valid = true;
         if (log)
-            std::cout << "[Arms] " << model << ": Chell's arm bones found (" << count << " bones, " << mirrored << " on the left with a counterpart, "
+            std::cout << "[Arms] " << model << ": arm bones found (" << count << " bones, " << mirrored << " on the left with a counterpart, "
                       << skeleton.hand[0].size() << " in the right hand, " << skeleton.tips[0].size() << " fingertips)\n";
         return skeleton;
     }
@@ -517,7 +517,7 @@ void Arms::HandPoints(const matrix3x4_t *bones, size_t count, int side, std::vec
         if (bone != skeleton.wrist[side])
             points.push_back(Column(bones[bone], 3));
     }
-    // A finger's last bone is as long as the one before it (Chell's: 0.7 to 1.2 units).
+    // A finger's last bone is as long as the one before it (the player model's: 0.7 to 1.2 units).
     for (const auto &tip : skeleton.tips[side])
     {
         const Vector joint = Column(bones[tip.bone], 3);
