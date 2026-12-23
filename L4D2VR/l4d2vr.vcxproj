@@ -672,6 +672,7 @@
     <ClCompile Include="aim_dot.cpp" />
     <ClCompile Include="vignette.cpp" />
     <ClCompile Include="hud.cpp" />
+    <ClCompile Include="notice.cpp" />
     <ClCompile Include="frame_submit.cpp" />
     <ClCompile Include="rumble.cpp" />
     <ClCompile Include="video.cpp" />

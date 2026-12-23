@@ -72,6 +72,7 @@ public:
     Hooks *m_Hooks = nullptr;
 
     bool m_Initialized = false;
+    bool m_UntestedGameVersion = false; // the game's DLLs aren't those the mod was tested with
 
     std::array<Player, 24> m_PlayersVRInfo;
     int m_CurrentUsercmdID = -1;
@@ -82,6 +83,7 @@ public:
 
     Game();
 
+    void CheckGameVersion();
     void *GetInterface(const char *dllname, const char *interfacename);
 
     static void errorMsg(const char *msg);

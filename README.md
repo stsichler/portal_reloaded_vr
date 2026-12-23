@@ -37,7 +37,7 @@ Tested with Oculus Touch controllers (Quest 2). The bindings for Index and Vive 
 2. Start the game with SteamVR. No launch options needed: the mod adds `-insecure` itself (the game doesn't seem to have VAC).
 3. Adjust VR settings on the VR tab of the game's settings menu.
 
-To remove the mod, uninstall "Portal Reloaded VR Mod" under Windows Settings > Apps. Updates keep your settings. An update of the game can break the mod.
+To remove the mod, uninstall "Portal Reloaded VR Mod" under Windows Settings > Apps. Updates keep your settings. An update of the game can break the mod; a notice above the menu then tells you.
 
 ## Controls
 | Oculus Touch | In the game | In the menu |
