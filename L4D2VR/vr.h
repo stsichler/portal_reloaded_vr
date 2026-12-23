@@ -68,6 +68,11 @@ public:
 	vr::VROverlayHandle_t m_AimDotHandle = vr::k_ulOverlayHandleInvalid; // AimMode 1 (aim_dot.cpp)
 	vr::VROverlayHandle_t m_VignetteHandle = vr::k_ulOverlayHandleInvalid; // vignette.cpp
 	vr::VROverlayHandle_t m_HudHandle = vr::k_ulOverlayHandleInvalid; // HUD and subtitles (hud.cpp)
+	// Above the menu after a game update, for some seconds of menu time (notice.cpp).
+	vr::VROverlayHandle_t m_NoticeHandle = vr::k_ulOverlayHandleInvalid;
+	float m_NoticeSeconds = 0; // shown so long
+	std::chrono::steady_clock::time_point m_NoticeLast;
+	bool m_NoticeDone = false;
 
 	float m_HorizontalOffsetLeft;
 	float m_VerticalOffsetLeft;
@@ -408,6 +413,9 @@ public:
 	// With the eyes of the frame, the queue locked; texture nullptr hides it. Any thread.
 	void ShowHud(const vr::Texture_t *texture, const vr::VRTextureBounds_t &bounds);
 	void HideHud();
+	bool CreateNotice();
+	void PlaceNotice();
+	void UpdateNotice(bool menuVisible);
 	QAngle GetRecommendedViewmodelAbsAngle();
 	void UpdateHMDAngles();
 	void UpdateTracking();

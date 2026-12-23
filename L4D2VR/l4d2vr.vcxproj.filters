@@ -905,6 +905,9 @@
     <ClCompile Include="hud.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="notice.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="frame_submit.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

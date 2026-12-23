@@ -497,10 +497,12 @@ bool VR::SubmitVRTextures()
         if (g_D3DVR9)
             g_D3DVR9->EndSubmit(blank, 1, TRUE);
         vr::VROverlay()->ShowOverlay(m_MainMenuHandle);
+        UpdateNotice(!video && !loading && m_Game->m_VguiSurface->IsCursorVisible());
 
         return false;
     }
     vr::VROverlay()->HideOverlay(m_MainMenuHandle);
+    UpdateNotice(false);
 
     //vr::VROverlay()->SetOverlayTexture(m_HUDHandle, &m_VKHUD.m_VRTexture);
 

@@ -1,6 +1,7 @@
 #include "game.h"
 #include <Windows.h>
 #include <iostream>
+#include <string>
 #include "sdk.h"
 #include "vr.h"
 #include "hooks.h"
@@ -20,13 +21,7 @@ Game::Game()
     while (!(m_BaseVgui2 = (uintptr_t)GetModuleHandle("vgui2.dll")))
         Sleep(50);
 
-    // Tells the version of the game: the mod depends on fixed positions in these DLLs.
-    for (const uintptr_t base : { m_BaseClient, m_BaseEngine })
-    {
-        const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
-        const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(base + dos->e_lfanew);
-        std::cout << "[Game] " << (base == m_BaseClient ? "client.dll" : "engine.dll") << " built at " << nt->FileHeader.TimeDateStamp << "\n";
-    }
+    CheckGameVersion();
 
     m_ClientEntityList = (IClientEntityList *)GetInterface("client.dll", "VClientEntityList003");
     m_EngineTrace = (IEngineTrace *)GetInterface("engine.dll", "EngineTraceClient004");
@@ -47,6 +42,42 @@ Game::Game()
     m_Hooks = new Hooks(this);
 
     m_Initialized = true;
+}
+
+// The mod depends on fixed positions in the game's DLLs (offsets, vtable indices), checked with
+// Steam build 11430826 of the game. After an update they may have moved: the build times of the
+// DLLs tell.
+void Game::CheckGameVersion()
+{
+    static const struct
+    {
+        const char *dll;
+        DWORD built;
+    } kTested[] = { // PE TimeDateStamp, Unix time: all 2021-03-02 12:19-12:23 UTC
+        {"client.dll", 1614687761},  {"engine.dll", 1614687719},         {"server.dll", 1614687726},
+        {"vstdlib.dll", 1614687576}, {"tier0.dll", 1614687565},          {"materialsystem.dll", 1614687584},
+        {"vgui2.dll", 1614687586},   {"vguimatsurface.dll", 1614687605}, {"inputsystem.dll", 1614687675},
+    };
+    std::string differing;
+    for (const auto &tested : kTested)
+    {
+        const auto base = reinterpret_cast<uintptr_t>(GetModuleHandle(tested.dll));
+        if (!base)
+        {
+            differing += std::string(" ") + tested.dll + " not loaded;";
+            continue;
+        }
+        const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
+        const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(base + dos->e_lfanew);
+        const DWORD built = nt->FileHeader.TimeDateStamp;
+        if (built != tested.built)
+            differing += std::string(" ") + tested.dll + " built at " + std::to_string(built) + ", tested " + std::to_string(tested.built) + ";";
+    }
+    m_UntestedGameVersion = !differing.empty();
+    if (m_UntestedGameVersion)
+        std::cout << "[Game] WARNING: not the game version the mod was tested with (Steam build 11430826):" << differing << "\n";
+    else
+        std::cout << "[Game] the game version the mod was tested with (Steam build 11430826)\n";
 }
 
 void *Game::GetInterface(const char *dllname, const char *interfacename)
