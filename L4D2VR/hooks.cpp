@@ -1,5 +1,6 @@
 #include "hooks.h"
 #include "buttons.h"
+#include "convars.h"
 #include "game.h"
 #include "gun_hold.h"
 #include "hints.h"
@@ -522,6 +523,22 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 			forward = cmd->forwardmove * cosf(d) + cmd->sidemove * sinf(d);
 			side = -cmd->forwardmove * sinf(d) + cmd->sidemove * cosf(d);
 		}
+		// A host without the mod shoots from the eyes along the view angles: for a shot they point at
+		// what the gun aims at.
+		else if ((cmd->buttons & (IN_ATTACK | IN_ATTACK2)) && !ConVars::ServerReadsHandPose())
+		{
+			const Vector toAim = m_VR->m_AimPos - m_VR->m_SetupOrigin;
+			if (VectorLength(toAim) > 1)
+			{
+				QAngle::VectorAngles(toAim, cmd->viewangles);
+				cmd->viewangles.y += pendingYaw;
+				cmd->viewangles.Normalize();
+				cmd->viewangles.z = 0;
+				const float d = DEG2RAD(headYaw - cmd->viewangles.y);
+				forward = cmd->forwardmove * cosf(d) + cmd->sidemove * sinf(d);
+				side = -cmd->forwardmove * sinf(d) + cmd->sidemove * cosf(d);
+			}
+		}
 		vr::InputAnalogActionData_t analogActionData;
 		if (m_VR->GetAnalogActionData(m_VR->m_ActionWalk, analogActionData)) {
 			const float stickForward = analogActionData.y * MAX_LINEAR_SPEED, stickSide = analogActionData.x * MAX_LINEAR_SPEED;
@@ -618,6 +635,7 @@ float __fastcall Hooks::dProcessUsercmds(void *ecx, void *edx, edict_t *player, 
 
 	int index = EntityIndex(pPlayer);
 	m_Game->m_CurrentUsercmdID = index;
+	ConVars::OfferHandPose();
 
 	return hkProcessUsercmds.fOriginal(ecx, player, buf, numcmds, totalcmds, dropped_packets, ignore, paused);
 }
@@ -626,8 +644,17 @@ int Hooks::dWriteUsercmd(bf_write *buf, CUserCmd *to, CUserCmd *from)
 {
 	auto result =  hkWriteUsercmd.fOriginal(buf, to, from);
 
+	// Only to a server that reads it: any other disconnects ("ProcessUsercmds: Incorrect reading frame").
+	const bool send = ConVars::ServerReadsHandPose();
+	static int sent = -1;
+	static LogLimit limit(3);
+	if (m_VR->m_IsVREnabled && sent != (int)send && limit.Take())
+		std::cout << "[Coop] the server " << (send ? "has the mod: it gets the pose of the gun hand"
+			: "doesn't have the mod (or an older one): shots go from the eyes to where the gun aims") << limit.More() << "\n";
+	sent = send;
+
 	// Let's write our stuff into the buffer
-	if (m_VR->m_IsVREnabled)
+	if (m_VR->m_IsVREnabled && send)
 	{
 		// Where the shot starts, so that other players' games compute the same shot.
 		Vector controllerPos = m_VR->GetShotStart();
@@ -648,11 +675,24 @@ int Hooks::dReadUsercmd(bf_read *buf, CUserCmd* move, CUserCmd* from)
 	int i = m_Game->m_CurrentUsercmdID;
 	auto& vrPlayer = m_Game->m_PlayersVRInfo[i];
 
-	auto pos = buf->Tell();
-	int res = buf->ReadChar();
+	// After the last command of a player without the mod the data can end: reading on would set the
+	// buffer's overflow flag, and the engine disconnects the player.
+	const auto pos = buf->Tell();
+	bool isPose = buf->GetNumBitsLeft() >= 8 && buf->ReadChar() == -2;
+
+	// A game's command can begin with the same bits: 0 (the next command number), 1 (the tick follows)
+	// and the 32 bits of the tick. It is one if that makes a tick close to this command's; the
+	// coordinates of a pose make far higher numbers.
+	if (isPose && buf->GetNumBitsLeft() >= 34 - 8)
+	{
+		buf->Seek(pos + 2);
+		const int64_t tick = buf->ReadUBitLong(32);
+		isPose = std::abs(tick - move->tick_count) > 1000;
+		buf->Seek(pos + 8);
+	}
 
 	// This means we got a VR player on the other side
-	if (res == -2)
+	if (isPose)
 	{
 		vrPlayer.isUsingVR = true;
 		buf->ReadBitVec3Coord(vrPlayer.controllerPos);

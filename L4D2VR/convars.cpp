@@ -1,4 +1,6 @@
 #include "convars.h"
+#include "game.h"
+#include "sdk.h"
 #include "vr.h"
 #include "vtables.h"
 #include <Windows.h>
@@ -100,6 +102,13 @@ namespace
 
     bool g_Tried = false;
     tInternalSetValue g_InternalSetValue = nullptr;
+
+    // See ConVars::ServerReadsHandPose. The engine sends a server's replicated variables to a client
+    // that joins if they differ from their default, and later changes; a client without the variable
+    // skips it. Joining another server sets the client's to their defaults first (engine.dll rva
+    // 0x6c32f, "FCVAR_CHEAT cvars reverted to defaults"), so a "1" there is always the server's.
+    constexpr int FCVAR_REPLICATED = 0x2000;
+    uint8_t *g_HandPose = nullptr;
 
     double MemberValue(const VR &vr, const Setting &setting)
     {
@@ -268,20 +277,26 @@ namespace
         auto registerConCommand = reinterpret_cast<tRegisterConCommand>(cvarVTable[kCvar_RegisterConCommand]);
         g_InternalSetValue = reinterpret_cast<tInternalSetValue>(vtable[kConVar_InternalSetValue]);
 
-        const auto defaults = ReadDefaults();
-        int registered = 0;
-        for (Setting &setting : g_Settings)
+        const auto make = [&](const char *name, const char *defaultValue, int flags, const char *help)
         {
             // Never freed: the console keeps the pointer until the game ends.
             auto convar = new uint8_t[kConVar_Size]();
             *reinterpret_cast<void ***>(convar) = vtable;
             *reinterpret_cast<void ***>(convar + kConVar_IConVar) = iconvarVTable;
-            setting.defaultValue = DefaultValue(vr, setting, defaults);
-            create(convar, setting.name, setting.defaultValue.c_str(), FCVAR_UNREGISTERED, setting.help, false, 0, false, 0, nullptr);
+            create(convar, name, defaultValue, flags | FCVAR_UNREGISTERED, help, false, 0, false, 0, nullptr);
             *reinterpret_cast<int *>(convar + kConVar_Flags) &= ~FCVAR_UNREGISTERED;
             if (!convar[kConVar_Registered])
                 registerConCommand(cvar, convar);
-            setting.convar = convar;
+            return convar;
+        };
+        g_HandPose = make("vr_coop_hand_pose", "0", FCVAR_REPLICATED, "Set by the mod: the host reads where a VR player's gun hand is");
+
+        const auto defaults = ReadDefaults();
+        int registered = 0;
+        for (Setting &setting : g_Settings)
+        {
+            setting.defaultValue = DefaultValue(vr, setting, defaults);
+            uint8_t *convar = setting.convar = make(setting.name, setting.defaultValue.c_str(), 0, setting.help);
             g_InternalSetValue(convar, Text(setting, MemberValue(vr, setting) * setting.scale, false).c_str());
             setting.lastConVar = ConVarValue(setting);
             setting.lastMember = MemberValue(vr, setting);
@@ -291,6 +306,20 @@ namespace
     }
 }
 
+bool ConVars::ServerReadsHandPose()
+{
+    if (!g_HandPose)
+        return false;
+    const uint8_t *parent = *reinterpret_cast<uint8_t *const *>(g_HandPose + kConVar_Parent);
+    return *reinterpret_cast<const int32_t *>(parent + kConVar_Int) != 0;
+}
+
+void ConVars::OfferHandPose()
+{
+    if (g_HandPose && !ServerReadsHandPose())
+        g_InternalSetValue(g_HandPose, "1");
+}
+
 void ConVars::Sync(VR &vr)
 {
     if (!g_Tried)
@@ -298,6 +327,10 @@ void ConVars::Sync(VR &vr)
         g_Tried = true;
         Create(vr);
     }
+    // Before a game of our own, so that a partner gets it when joining. Not while connected: the
+    // server may be another player's, without the mod.
+    if (!vr.m_Game->m_EngineClient->IsConnected())
+        OfferHandPose();
 
     const auto now = std::chrono::steady_clock::now();
     for (Setting &setting : g_Settings)
