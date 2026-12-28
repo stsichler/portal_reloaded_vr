@@ -905,6 +905,9 @@
     <ClCompile Include="carry.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="partner_view.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="hud.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

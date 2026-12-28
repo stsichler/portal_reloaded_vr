@@ -8,6 +8,7 @@
 #include "vr_menu.h"
 #include "video.h"
 #include "log.h"
+#include "partner_view.h"
 #include "roomscale.h"
 #include <iostream>
 #include <fstream>
@@ -98,6 +99,7 @@ VR::VR(Game *game)
     CreateAimDot();
     CreateVignette();
     CreateHudOverlay();
+    CreatePartnerOverlay();
 
     {
         const auto lock = Video::LockStartup();
@@ -365,8 +367,9 @@ void VR::CreateVRTextures()
 
     // The HUD is laid out for the window, which can be larger than the eyes. With alpha for the
     // overlay, no depth (VGUI doesn't test it; the shared one could be smaller). See hud.cpp.
-    m_HudTextureSize[0] = (std::max)((int)m_RenderWidth, windowWidth);
-    m_HudTextureSize[1] = (std::max)((int)m_RenderHeight, windowHeight);
+    // Below the window's part there is room for the partner's view (CopyPartnerView).
+    m_HudTextureSize[0] = (std::max)({ (int)m_RenderWidth, windowWidth, PartnerView::kPicture_Width });
+    m_HudTextureSize[1] = (std::max)((int)m_RenderHeight, windowHeight + PartnerView::kPicture_Height);
 
     // Two sets that take turns (frame_submit.cpp). The first one keeps the former names.
     for (int set = 0; set < (int)std::size(m_FrameTextures); set++)
@@ -386,6 +389,10 @@ void VR::CreateVRTextures()
         takeOver(m_D9RightEyeSurface, m_VKRightEye, textures.d9Right, textures.vkRight);
         takeOver(m_D9HUDSurface, m_VKHUD, textures.d9Hud, textures.vkHud);
     }
+
+    // One for both sets: each frame copies it into its HUD texture. dxvk leaves it alone.
+    m_CreatingTextureID = Texture_None;
+    m_PartnerTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrPartnerView", PartnerView::kPicture_Width, PartnerView::kPicture_Height, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
 
     IDirect3DSurface9 *formerBlank = m_D9BlankSurface;
     m_D9BlankSurface = nullptr;

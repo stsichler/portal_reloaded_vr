@@ -50,6 +50,8 @@ struct FrameSubmitJob
 	vr::VRTextureBounds_t bounds[2] = {};
 	bool hud = false;
 	vr::VRTextureBounds_t hudBounds = {};
+	bool partner = false; // the partner's view, in the HUD texture too
+	vr::VRTextureBounds_t partnerBounds = {};
 	bool withPose = false; // RenderAhead: the head pose the eyes were rendered with
 	vr::HmdMatrix34_t pose = {};
 };
@@ -68,6 +70,7 @@ public:
 	vr::VROverlayHandle_t m_AimDotHandle = vr::k_ulOverlayHandleInvalid; // AimMode 1 (aim_dot.cpp)
 	vr::VROverlayHandle_t m_VignetteHandle = vr::k_ulOverlayHandleInvalid; // vignette.cpp
 	vr::VROverlayHandle_t m_HudHandle = vr::k_ulOverlayHandleInvalid; // HUD and subtitles (hud.cpp)
+	vr::VROverlayHandle_t m_PartnerHandle = vr::k_ulOverlayHandleInvalid; // the partner's view (hud.cpp)
 	// Above the menu after a game update, for some seconds of menu time (notice.cpp).
 	vr::VROverlayHandle_t m_NoticeHandle = vr::k_ulOverlayHandleInvalid;
 	float m_NoticeSeconds = 0; // shown so long
@@ -182,6 +185,9 @@ public:
 	bool m_RenderedHud = false; // the HUD was drawn into m_HUDTexture for this frame (hud.cpp)
 	int m_HudRect[4] = {}; // x, y, width, height of the HUD in m_HUDTexture: the window's size
 	int m_HudTextureSize[2] = {}; // width, height of m_HUDTexture
+	ITexture *m_PartnerTexture = nullptr; // the partner's view is rendered into it (partner_view.h)
+	int m_PartnerTop = -1; // where it was copied to in m_HUDTexture for this frame, -1 if not
+	float m_PartnerPlacedDistance = -1; // HudDistance its overlay was placed with
 	bool m_CreatedVRTextures = false;
 	bool m_DrawCrosshair = false;
 	TextureID m_CreatingTextureID = Texture_None;
@@ -413,6 +419,12 @@ public:
 	// With the eyes of the frame, the queue locked; texture nullptr hides it. Any thread.
 	void ShowHud(const vr::Texture_t *texture, const vr::VRTextureBounds_t &bounds);
 	void HideHud();
+	// The partner's view: copied from m_PartnerTexture below the HUD in m_HUDTexture, after the HUD
+	// was painted, shown by an overlay of its own. Take and Show as for the HUD.
+	void CreatePartnerOverlay();
+	void CopyPartnerView();
+	bool TakePartnerView(vr::VRTextureBounds_t &bounds);
+	void ShowPartnerView(const vr::Texture_t *texture, const vr::VRTextureBounds_t &bounds);
 	bool CreateNotice();
 	void PlaceNotice();
 	void UpdateNotice(bool menuVisible);

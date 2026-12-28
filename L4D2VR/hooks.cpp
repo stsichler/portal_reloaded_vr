@@ -11,6 +11,7 @@
 #include "sdk_server.h"
 #include "vr.h"
 #include "offsets.h"
+#include "partner_view.h"
 #include "player_arms.h"
 #include "player_scale.h"
 #include "portal_view.h"
@@ -327,6 +328,9 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 		PortalView::EndFrame();
 		return;
 	}
+
+	if (PartnerView::Render(ecx, setup, hudViewSetup, nClearFlags, whatToDraw))
+		return;
 
 	// The poses of the frame came before the particles (dParticleSimulate). Newer ones still (only
 	// RenderAhead) for the eyes and the gun; its effects stay as they were simulated.

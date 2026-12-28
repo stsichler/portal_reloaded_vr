@@ -34,6 +34,7 @@ void VR::HandOffFrame()
     job.bounds[0] = m_TextureBounds[0];
     job.bounds[1] = m_TextureBounds[1];
     job.hud = TakeHud(job.hudBounds);
+    job.partner = TakePartnerView(job.partnerBounds);
     if (m_RenderAhead)
     {
         job.withPose = true;
@@ -42,7 +43,7 @@ void VR::HandOffFrame()
 
     textures.submitted[0] = textures.d9Left;
     textures.submitted[1] = textures.d9Right;
-    textures.submitted[2] = job.hud ? textures.d9Hud : nullptr;
+    textures.submitted[2] = job.hud || job.partner ? textures.d9Hud : nullptr;
     g_D3DVR9->PrepareSubmit(textures.submitted, 3);
     textures.submitLayout = true;
 
@@ -94,6 +95,7 @@ void VR::SubmitThread()
                 job.withPose ? vr::Submit_TextureWithPose : vr::Submit_Default);
         }
         ShowHud(job.hud ? &textures.vkHud.m_VRTexture : nullptr, job.hudBounds);
+        ShowPartnerView(job.partner ? &textures.vkHud.m_VRTexture : nullptr, job.partnerBounds);
         g_D3DVR9->UnlockSubmit();
 
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
