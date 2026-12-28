@@ -177,7 +177,7 @@ void Buttons::Update()
     Game *game = Hooks::m_Game;
     VR *vr = Hooks::m_VR;
     auto player = reinterpret_cast<const uint8_t *>(game->GetClientEntity(game->m_EngineClient->GetLocalPlayer()));
-    if (!g_ButtonVTable || !vr->m_Arms || !player)
+    if (!g_ButtonVTable || !vr->m_Arms || !player || !PlayerArms::OwnView())
     {
         g_Touching.clear();
         g_Pending = false;

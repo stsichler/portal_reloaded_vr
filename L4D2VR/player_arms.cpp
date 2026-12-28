@@ -43,6 +43,19 @@ namespace
     // (rva 0x2b7a00: mov eax, [ecx+0BA0h]).
     constexpr uint8_t kSkipPlayer_Start[] = { 0x55, 0x8B, 0xEC, 0xA1 };
     constexpr int kSkipPlayer_LoadPortalRender = 0x56, kSkipPlayer_DepthCall = 0x5c;
+    // SkipPlayer doesn't skip the player when the game shows it itself: when the local player is drawn
+    // (C_BasePlayer, rva 0x8e550, thiscall, called at +0x40 after 8B CE: observer mode 2, third
+    // person) or taunts (rva 0x274da0, cdecl with the player, called at +0x4a after 56: taunt
+    // conditions 0, 2, 3, 4). Then the arms aren't drawn either.
+    constexpr int kSkipPlayer_DrawnCall = 0x40, kSkipPlayer_TauntingCall = 0x4a;
+    // Neither is set in the partner's view (+remote_view): the game's view is then far from the player.
+    // [10] GetAbsOrigin, rva 0x73bb0 (as in buttons.cpp); the view through a portal (see
+    // portal_view.cpp) is far from it, too. The eyes are 64 units above the origin, 70 scaled.
+    constexpr int kEntity_GetAbsOrigin = 10;
+    constexpr uint8_t kGetAbsOrigin_Start[] = { 0x56, 0x8B, 0xF1, 0xE8 };
+    constexpr uint8_t kGetAbsOrigin_End[] = { 0x8D, 0x86, 0x9C, 0x00, 0x00, 0x00, 0x5E, 0xC3 };
+    constexpr uint32_t kPlayer_ViewThroughPortal = 0x1c50;
+    constexpr float kOwnViewMaxDistance = 128;
 
     // CViewRender::DrawViewModels(view, drawViewmodel), rva 0x1eeb60, after the world: DepthRange(0,
     // 0.1), or with the depth buffer cleared where the player is in or near a portal (rva 0x275150).
@@ -66,6 +79,9 @@ namespace
     using tSetupBones = bool(__thiscall *)(void *renderable, matrix3x4_t *out, int maxBones, int boneMask, float time);
     using tSkipPlayer = bool(__thiscall *)(void *player);
     using tPortalDepth = int(__thiscall *)(void *portalRender);
+    using tPlayerDrawn = bool(__thiscall *)(void *player);
+    using tTaunting = bool(__cdecl *)(void *player);
+    using tGetAbsOrigin = const Vector *(__thiscall *)(const void *entity);
     using tDrawViewModels = void(__thiscall *)(void *viewRender, const void *view, bool drawViewmodel);
     using tDrawViewModelList = void(__thiscall *)(void *viewRender, void *list, int flags);
 
@@ -73,11 +89,15 @@ namespace
     tDrawViewModels oDrawViewModels = nullptr;
     tDrawViewModelList oDrawViewModelList = nullptr;
     tPortalDepth PortalDepth = nullptr;
+    tPlayerDrawn PlayerDrawn = nullptr;
+    tTaunting Taunting = nullptr;
+    tGetAbsOrigin GetAbsOrigin = nullptr;
     void **g_PlayerVTable = nullptr;
     void *const *g_PortalRender = nullptr;
     const uint8_t *const *g_Globals = nullptr;
 
     bool g_Eyes = false; // the eyes are being rendered, with arms
+    bool g_OwnView = true; // this frame shows the player's own first-person view
     bool g_InViewModels = false; // DrawViewModels of an eye's main view draws the arms
     int g_Passes = 0; // 1 opaque, 2 translucent: drawn there already
     bool g_Drawing = false; // the player is being drawn with the arms
@@ -239,7 +259,7 @@ namespace
     // without the gun) the arms come after it, in the world.
     void __fastcall hkDrawViewModels(void *viewRender, void *, const void *view, bool drawViewmodel)
     {
-        g_InViewModels = g_Eyes && *g_PortalRender && PortalDepth(*g_PortalRender) == 0;
+        g_InViewModels = g_Eyes && g_OwnView && *g_PortalRender && PortalDepth(*g_PortalRender) == 0;
         g_Passes = 0;
         oDrawViewModels(viewRender, view, drawViewmodel);
         DrawArms(0);
@@ -276,6 +296,22 @@ namespace
             return false;
         g_PortalRender = *reinterpret_cast<void *const **>(skipPlayer + kSkipPlayer_LoadPortalRender + 2);
         PortalDepth = reinterpret_cast<tPortalDepth>(CallTarget(skipPlayer + kSkipPlayer_DepthCall));
+        if (skipPlayer[kSkipPlayer_DrawnCall - 2] == 0x8B && skipPlayer[kSkipPlayer_DrawnCall - 1] == 0xCE && skipPlayer[kSkipPlayer_TauntingCall - 1] == 0x56)
+        {
+            PlayerDrawn = reinterpret_cast<tPlayerDrawn>(CallTarget(skipPlayer + kSkipPlayer_DrawnCall));
+            Taunting = reinterpret_cast<tTaunting>(CallTarget(skipPlayer + kSkipPlayer_TauntingCall));
+        }
+        if (!PlayerDrawn || !Taunting)
+        {
+            PlayerDrawn = nullptr;
+            Taunting = nullptr;
+            std::cout << "[Hooks] SkipPlayer: third person and taunts not found: the arms are drawn there too\n";
+        }
+        auto absOrigin = static_cast<const uint8_t *>(g_PlayerVTable[kEntity_GetAbsOrigin]);
+        if (memcmp(absOrigin, kGetAbsOrigin_Start, sizeof(kGetAbsOrigin_Start)) == 0 && memcmp(absOrigin + 8, kGetAbsOrigin_End, sizeof(kGetAbsOrigin_End)) == 0)
+            GetAbsOrigin = reinterpret_cast<tGetAbsOrigin>(g_PlayerVTable[kEntity_GetAbsOrigin]);
+        else
+            std::cout << "[Hooks] GetAbsOrigin of the player not found: arms in the partner's view, too\n";
 
         uint8_t *drawViewModels = client + kDrawViewModels_Rva, *drawViewModelList = client + kDrawViewModelList_Rva;
         if (!PortalDepth || memcmp(drawViewModels, kDrawViewModels_Start, sizeof(kDrawViewModels_Start)) != 0
@@ -298,6 +334,30 @@ void PlayerArms::BeginEyes()
 {
     g_Eyes = Hooks::m_VR->m_Arms;
     g_BonesTried = false;
+    uint8_t *player = g_Eyes ? LocalPlayer() : nullptr;
+    // Each cause once per map: entering the partner's view, the game switches between both views
+    // for a few frames.
+    static LogLimit shownLimit(1), farLimit(1);
+    bool own = true;
+    if (player && PlayerDrawn && (PlayerDrawn(player) || Taunting(player)))
+    {
+        own = false;
+        if (g_OwnView && shownLimit.Take())
+            std::cout << "[Arms] the game shows the player itself (third person, taunt, death): no arms there\n";
+    }
+    else if (player && GetAbsOrigin && !player[kPlayer_ViewThroughPortal]
+             && VectorLength(Hooks::m_VR->m_SetupOrigin - *GetAbsOrigin(player)) > kOwnViewMaxDistance)
+    {
+        own = false;
+        if (g_OwnView && farLimit.Take())
+            std::cout << "[Arms] the view is far from the player (partner's view): no arms there\n";
+    }
+    g_OwnView = own;
+}
+
+bool PlayerArms::OwnView()
+{
+    return g_OwnView;
 }
 
 void PlayerArms::EndEyes()

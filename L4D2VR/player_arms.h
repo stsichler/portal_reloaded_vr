@@ -16,6 +16,10 @@ namespace PlayerArms
     void BeginEyes();
     void EndEyes();
 
+    // False while the view isn't the player's own (third person, taunts, death camera, the partner's
+    // view): no arms then, and the hands press no buttons.
+    bool OwnView();
+
     // Where the hands grip, for the poses of the frame, in the space of the game's eye.
     void HandFrames(Arms::Frame &gunHand, Arms::Frame &otherHand);
 
