@@ -67,6 +67,26 @@ namespace
     GunPlacement g_Guns[2];
     int g_GunCount = 0;
 
+    // Forgets the guns of players that are gone: a frame that isn't rendered doesn't reach EndFrame,
+    // and joining a coop game frees the player meanwhile (crash in CalcViewModelView).
+    void ForgetFreedGuns()
+    {
+        constexpr int kMaxPlayers = 33; // the first entities are the players
+        int kept = 0;
+        for (int i = 0; i < g_GunCount; ++i)
+        {
+            bool alive = false;
+            for (int player = 1; player <= kMaxPlayers && !alive; ++player)
+                alive = Hooks::m_Game->GetClientEntity(player) == g_Guns[i].thisptr;
+            if (alive)
+                g_Guns[kept++] = g_Guns[i];
+        }
+        static LogLimit limit(3);
+        if (kept < g_GunCount && limit.Take())
+            std::cout << "[PortalView] the player of a gun is gone: gun forgotten" << limit.More() << "\n";
+        g_GunCount = kept;
+    }
+
     // The portal of the eye being rendered, nullptr if none.
     Matrix g_EyeMatrix = nullptr;
 
@@ -116,6 +136,7 @@ void PortalView::SeeViewModel(void *thisptr, const Vector &eyePosition, Vector &
 
 void PortalView::PlaceViewModelsAgain(VR *vr)
 {
+    ForgetFreedGuns();
     for (int i = 0; i < g_GunCount; ++i)
     {
         GunPlacement &gun = g_Guns[i];
