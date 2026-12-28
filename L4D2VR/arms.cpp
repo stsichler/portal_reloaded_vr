@@ -108,11 +108,12 @@ namespace
         // mirrored ones of that (Minus() where they are just turned around).
         std::vector<int> mirrorOf;
         std::vector<Mat3> mirrorAxes;
-        // A piston: its bone points at a place in another one.
+        // A piston: its bone points at a place in another one. aim and up in the bone's axes; up also
+        // in the parent's, turned by the bone's place in it (bind pose), as the game turns it.
         struct Piston
         {
             int bone, parent, target;
-            Vector aim, up, base, targetBase;
+            Vector aim, up, upInParent, base, targetBase;
         };
         std::vector<Piston> pistons;
         std::vector<int> hand[2]; // the wrist and the bones hanging on it
@@ -306,7 +307,16 @@ namespace
             piston.base = *reinterpret_cast<const Vector *>(rule + kAimAt_Base);
             piston.targetBase = Column(*reinterpret_cast<const matrix3x4_t *>(attachment + kAttachment_Local), 3);
             if (visible(piston.parent) && visible(piston.target))
+            {
+                // Without the turn up is off by up to 12 degrees around the aim (P-body, against
+                // its bind pose; with it 1).
+                Mat3 boneAxes, parentAxes;
+                Vector position;
+                BindPose(hdr, i, boneAxes, position);
+                BindPose(hdr, piston.parent, parentAxes, position);
+                piston.upInParent = (Transposed(parentAxes) * boneAxes) * piston.up;
                 skeleton.pistons.push_back(piston);
+            }
             else
                 skeleton.part[i] = Part::Shoulder;
         }
@@ -627,7 +637,7 @@ bool Arms::Apply(const void *studioHdr, matrix3x4_t *bones, const Input &input)
         const matrix3x4_t &parent = bones[piston.parent], &target = bones[piston.target];
         const Vector position = Column(parent, 3) + Rotation(parent) * piston.base;
         const Vector direction = Unit(Column(target, 3) + Rotation(target) * piston.targetBase - position);
-        Vector to[3] = { direction, Rotation(parent) * piston.up, Vector() }, from[3] = { piston.aim, piston.up, Vector() };
+        Vector to[3] = { direction, Rotation(parent) * piston.upInParent, Vector() }, from[3] = { piston.aim, piston.up, Vector() };
         if (VectorLength(CrossProduct(to[0], to[1])) < 1e-3f)
             continue;
         Orthonormalize(to);
