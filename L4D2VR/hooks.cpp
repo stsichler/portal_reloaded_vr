@@ -1,5 +1,6 @@
 #include "hooks.h"
 #include "buttons.h"
+#include "carry.h"
 #include "convars.h"
 #include "game.h"
 #include "gun_hold.h"
@@ -106,6 +107,7 @@ Hooks::Hooks(Game *game)
 	PlayerArms::Install();
 	GunHold::Install();
 	Buttons::Install();
+	Carry::Install();
 	InstallShutdownHook();
 	InstallPanelPaintHook("CHUDQuickInfo", reinterpret_cast<void *>(&hkQuickInfoPaint), oQuickInfoPaint);
 	InstallPanelPaintHook("CHudPortalCrosshair", reinterpret_cast<void *>(&hkPortalCrosshairPaint), oPortalCrosshairPaint);
@@ -478,23 +480,17 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	m_VR->m_RenderedNewFrame = true;
 }
 
-namespace
+float Hooks::PendingPortalTurn(QAngle &angles)
 {
-	// Adds the turn of a passage the view hasn't made yet to angles, as dRenderView will at the
-	// jump. Returns its yaw, 0 if none is pending.
-	float PendingPortalTurn(QAngle &angles)
-	{
-		VR *vr = Hooks::m_VR;
-		if (!vr->m_ApplyPortalRotationOffset)
-			return 0;
-		angles.y += vr->m_PortalRotationOffset.y;
-		if (vr->m_ApplyPitchAndRollPortalRotationOffset) {
-			angles.x += vr->m_PortalRotationOffset.x;
-			angles.z += vr->m_PortalRotationOffset.z;
-		}
-		angles.Normalize();
-		return vr->m_PortalRotationOffset.y;
+	if (!m_VR->m_ApplyPortalRotationOffset)
+		return 0;
+	angles.y += m_VR->m_PortalRotationOffset.y;
+	if (m_VR->m_ApplyPitchAndRollPortalRotationOffset) {
+		angles.x += m_VR->m_PortalRotationOffset.x;
+		angles.z += m_VR->m_PortalRotationOffset.z;
 	}
+	angles.Normalize();
+	return m_VR->m_PortalRotationOffset.y;
 }
 
 bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime, CUserCmd *cmd)
@@ -523,14 +519,20 @@ bool __fastcall Hooks::dCreateMove(void *ecx, void *edx, float flInputSampleTime
 			forward = cmd->forwardmove * cosf(d) + cmd->sidemove * sinf(d);
 			side = -cmd->forwardmove * sinf(d) + cmd->sidemove * cosf(d);
 		}
-		// A host without the mod shoots from the eyes along the view angles: for a shot they point at
-		// what the gun aims at.
-		else if ((cmd->buttons & (IN_ATTACK | IN_ATTACK2)) && !ConVars::ServerReadsHandPose())
+		// A host without the mod knows only the view angles. It holds a carried object in front of
+		// the eyes along them: they point where the gun hand does. It shoots from the eyes along
+		// them: for a shot they point at what the gun aims at.
+		else if (!ConVars::ServerReadsHandPose())
 		{
 			const Vector toAim = m_VR->m_AimPos - m_VR->m_SetupOrigin;
-			if (VectorLength(toAim) > 1)
+			const bool carrying = Carry::Carrying();
+			const bool shot = (cmd->buttons & (IN_ATTACK | IN_ATTACK2)) && VectorLength(toAim) > 1;
+			if (carrying || shot)
 			{
-				QAngle::VectorAngles(toAim, cmd->viewangles);
+				if (carrying)
+					cmd->viewangles = m_VR->m_RightControllerAngAbs;
+				else
+					QAngle::VectorAngles(toAim, cmd->viewangles);
 				cmd->viewangles.y += pendingYaw;
 				cmd->viewangles.Normalize();
 				cmd->viewangles.z = 0;

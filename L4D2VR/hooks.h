@@ -302,6 +302,9 @@ public:
 	static bool __cdecl dPingMenuTarget(int slot, int mode);
 	static void __fastcall dEyeVectors(void* ecx, void* edx, Vector* forward, Vector* right, Vector* up);
 	static Vector* __fastcall dPortalPlayerEyePosition(void* ecx, void* edx, Vector* eyePos);
+	// Adds the turn of a passage the view hasn't made yet to angles, as dRenderView will at the jump.
+	// Returns its yaw, 0 if none is pending.
+	static float PendingPortalTurn(QAngle &angles);
 
 	static inline int m_PushHUDStep;
 	static inline bool m_PushedHud;
