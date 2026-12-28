@@ -10,6 +10,9 @@ Play [Portal Reloaded](https://store.steampowered.com/app/1255980/Portal_Reloade
 
 This game contains flashing lights and fast motion sequences.
 
+> [!WARNING]
+> **Co-op may not work properly.** The connection drops after a few minutes ("No Steam logon"), even without the mod, so co-op could not be tested thoroughly. This is a [known bug at Valve](https://github.com/ValveSoftware/portal2/issues/471).
+
 ## Things that work
 * Stereo view, head tracking, roomscale
 * Menu as headset overlay: laser pointer or stick
@@ -23,10 +26,10 @@ This game contains flashing lights and fast motion sequences.
 * HUD, hints with the VR buttons, subtitles and videos in the headset
 * Controller vibration: portal gun, damage, buttons
 * VR tab in the game's settings
-* Co-op: ping where the gun points, your partner's view
+* Co-op: arms and hands, ping where the gun points, your partner's view as a picture in front of you
 
 ## Known issues
-* Co-op is only tested as the host, with the mod on the host only.
+* **Co-op: the connection drops after a few minutes**, see the warning above.
 
 Tested with Oculus Touch controllers (Quest 2). The bindings for Index and Vive Cosmos controllers are untested.
 
