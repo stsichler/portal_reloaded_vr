@@ -1,7 +1,7 @@
 <div align="center">
   <p>
     <a align="center">
-      <img width="auto" src="https://raw.githubusercontent.com/stsichler/portal_reloaded_vr/reloaded/imgs/logo.png"></a>
+      <img width="640" src="https://raw.githubusercontent.com/stsichler/portal_reloaded_vr/reloaded/imgs/logo.png"></a>
   </p>
 </div>
 
