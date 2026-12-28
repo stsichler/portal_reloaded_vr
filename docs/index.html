@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal Reloaded VR Mod</title>
+<meta name="description" content="Free VR mod for Portal Reloaded: stereo view, head tracking, roomscale, motion controls. Setup for Windows, ZIP for Linux.">
+<meta property="og:title" content="Portal Reloaded VR Mod">
+<meta property="og:description" content="Play Portal Reloaded in VR. Free mod, setup for Windows, ZIP for Linux.">
+<meta property="og:image" content="https://stsichler.github.io/portal_reloaded_vr/imgs/logo.png">
+<link rel="icon" type="image/png" href="imgs/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <img class="logo" src="imgs/logo.png" alt="Portal Reloaded VR Mod" width="640" height="268">
+  <p class="tagline">Play Portal Reloaded in virtual reality.</p>
+  <p class="sub">Free mod. Needs the game on Steam, a PC VR headset and SteamVR.</p>
+
+  <div class="downloads">
+    <a class="btn primary" href="https://github.com/stsichler/portal_reloaded_vr/releases/latest/download/PortalReloadedVR-Setup.exe">
+      <strong>Download for Windows</strong>
+      <span>Setup (.exe) &middot; finds the game itself</span>
+    </a>
+    <a class="btn secondary" href="https://github.com/stsichler/portal_reloaded_vr/releases/latest/download/PortalReloadedVR.zip">
+      <strong>Download for Linux/Proton</strong>
+      <span>ZIP &middot; also for manual install on Windows</span>
+    </a>
+  </div>
+  <p class="version"><span id="version"></span><a href="history.html">Version history</a></p>
+
+  <div class="note">
+    <strong>Co-op may not work properly.</strong> The connection drops after a few minutes (&ldquo;No Steam logon&rdquo;), even without the mod,
+    so co-op could not be tested thoroughly. This is a <a href="https://github.com/ValveSoftware/portal2/issues/471">known bug at Valve</a>.
+  </div>
+
+  <div class="note">
+    The setup isn't signed, so Windows SmartScreen can warn: click &ldquo;More info&rdquo;, then &ldquo;Run anyway&rdquo;.
+    Only download the mod from here or its GitHub page.
+  </div>
+
+  <h2>Getting started</h2>
+  <ol>
+    <li>Windows: run the setup. Linux: extract the ZIP to <code>steamapps/common/Portal Reloaded</code>.</li>
+    <li>Start the game with SteamVR.</li>
+    <li>Adjust the VR settings on the VR tab of the game's settings menu.</li>
+  </ol>
+  <p>The game contains flashing lights and fast motion sequences.</p>
+
+  <h2>Features</h2>
+  <ul class="features">
+    <li>Stereo view, head tracking, roomscale</li>
+    <li>Menu as headset overlay: laser pointer or stick</li>
+    <li>Walking where the controller points; snap or smooth turning</li>
+    <li>Portal gun in your hand, with aim dot or laser</li>
+    <li>Time portal with the other hand</li>
+    <li>Arms and hands follow your controllers</li>
+    <li>Press buttons by hand, pick up cubes</li>
+    <li>The player has your body height and crouches with you</li>
+    <li>Left-handed and seated play</li>
+    <li>Comfort options against motion sickness</li>
+    <li>HUD, hints, subtitles and videos in the headset</li>
+    <li>Controller vibration</li>
+    <li>VR tab in the game's settings</li>
+    <li>Co-op: your partner's view as a picture in front of you</li>
+  </ul>
+
+  <h2>More</h2>
+  <ul class="links">
+    <li><a href="https://github.com/stsichler/portal_reloaded_vr#controls">Controls &amp; settings</a></li>
+    <li><a href="history.html">Version history</a></li>
+    <li><a href="https://github.com/stsichler/portal_reloaded_vr/issues">Report a problem</a></li>
+    <li><a href="https://github.com/stsichler/portal_reloaded_vr">Source code</a></li>
+    <li><a href="https://stsichler.github.io/portal_revolution_vr/">Portal: Revolution VR Mod</a></li>
+  </ul>
+
+  <footer>
+    <p>Unofficial mod, not endorsed by the makers of <a href="https://www.portalreloaded.com">Portal Reloaded</a> or Valve. Based on the <a href="https://github.com/Gistix/portal2vr">Portal 2 VR Mod</a> from Gistix.</p>
+    <p>Code under the <a href="https://github.com/stsichler/portal_reloaded_vr/blob/reloaded/COPYING">GNU GPL v3</a>, with exceptions listed in the <a href="https://github.com/stsichler/portal_reloaded_vr#license">README</a>. The Portal Reloaded logo belongs to the game's makers.</p>
+  </footer>
+</main>
+<script>
+  // Shows the latest version; the buttons work without it.
+  fetch('https://api.github.com/repos/stsichler/portal_reloaded_vr/releases/latest')
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .then(rel => {
+      const date = new Date(rel.published_at).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
+      document.getElementById('version').textContent = 'Latest version: ' + rel.tag_name + ' (' + date + ') · ';
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>
